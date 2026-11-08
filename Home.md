@@ -33,7 +33,7 @@
 
 ## 当前代码状态
 
-本地工程：E:/AI Project/ChatGPT/N60Pro-Actions。GitHub main当前最后一次核对提交：c3a0728e3abc202e7ab07eeeded9afb31b66bfcc。后续必须先读取最新head，避免覆盖别人修改。
+工程唯一交付位置：https://github.com/w999w/n60pro-firmware 。所有构建脚本、配置、源码锁定、说明均在仓库；不依赖任何个人电脑路径或本地文件。更换电脑或AI后，直接读取/克隆仓库与Wiki，在GitHub Actions执行。缓存可丢弃重建，不是必需数据。后续修改直接提交仓库，不创建仅存于本机的交接资料。GitHub main当前最后一次核对提交：c3a0728e3abc202e7ab07eeeded9afb31b66bfcc。后续必须先读取最新head，避免覆盖别人修改。
 
 关键文件：
 - source-lock.json：官方25.12.2及OpenClash、AdGuard LuCI、Argon、MosDNS、TaskPlan、Bandix等固定提交，两个ARM64核心下载地址与SHA256。
