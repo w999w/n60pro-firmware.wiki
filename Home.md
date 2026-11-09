@@ -85,3 +85,16 @@
 正式本地备份保存在用户电脑RouterBackups目录（N60Pro-20261108-151125），包含秘密信息，不上传。之前已验证31文件哈希及归档；包含实际外置OpenClash软链接目标。若需恢复应重新核验文件，不能用原始MTD归档当普通升级镜像。
 
 用户要求：先看官方文档、先检查依赖再花几小时编译；不要反复仅说一句计划就停；不要擅自加回已删功能；正常实现步骤继续做，遇到真实不可解决的兼容条件再说明。
+
+## 构建故障记录与防复发
+
+| 运行 | 故障与原因 | 修复与复验 |
+|---|---|---|
+| [#1](https://github.com/w999w/n60pro-firmware/actions/runs/42459858842) | AdGuard 归档成员带 ./ 前缀，精确路径匹配失败 | 匹配前规范化前缀，保持哈希校验和唯一成员检查。 |
+| [#3](https://github.com/w999w/n60pro-firmware/actions/runs/42460778880) | Argon 中文翻译与旧配置插件出现同名包，最终封装依赖指向缺失的旧插件 | 移除旧 feed 入口。预检检查重复定义，成品检查 manifest。 |
+| [#7](https://github.com/w999w/n60pro-firmware/actions/runs/42479217889) | tar 启用 XZ 支持但未选中 xz-utils，Kconfig 丢弃 iStore | 显式选中 tar 和 xz-utils。以后比对 defconfig 前后包选择，失败时保留配置及包元数据。 |
+| [#8](https://github.com/w999w/n60pro-firmware/actions/runs/42480174998) | 新增诊断代码的字符串转义破坏 Python 语法 | 重建诊断代码。提交前对实际待提交内容执行 Python AST 检查。 |
+| [#11](https://github.com/w999w/n60pro-firmware/actions/runs/42483026908) | 依赖预检把 wget-any 等虚拟包误报为缺失 | 根据已选包的 Provides 解析别名。配置及源码下载已通过 [#12 预检](https://github.com/w999w/n60pro-firmware/actions/runs/42483539184)。 |
+| [#13](https://github.com/w999w/n60pro-firmware/actions/runs/42484362143) | package/install 合成根文件系统时，软件包在 /usr/bin/AdGuardHome 安装可执行文件，files 覆盖层又在同名路径创建目录 | [修复 bf21ead](https://github.com/w999w/n60pro-firmware/commit/bf21eada7183da900f090ab097262a0c1d210a81) 改用软件包核心，同步首次启动路径及 manifest 校验。语法检查已通过，完整构建待复验。 |
+
+开始完整编译前，核对软件包安装路径与 files 覆盖层的文件类型，尤其是跨版本迁移时。最终验收以实际 FIT 镜像、manifest 和校验值为准。日志里的 Node.js 20 弃用提示和标记 ignored 的 Make 错误应与真正导致退出的错误分开记录。
