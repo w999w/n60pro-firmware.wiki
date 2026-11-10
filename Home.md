@@ -1,6 +1,6 @@
 # N60 Pro 固件需求与 AI 接手说明
 
-**更新日期：2026-11-10 19:45（北京时间）**。本页是状态快照，不能代替实时检查；请先读本页，再读取 main 分支真实文件与 Actions 最新状态。
+**更新日期：2026-11-10 20:15（北京时间）**。本页是状态快照，不能代替实时检查；请先读本页，再读取 main 分支真实文件与 Actions 最新状态。
 
 ## 目标与硬件
 
@@ -198,6 +198,45 @@
 - 高峰时段（18:00–24:00）关闭美日韩的策略**只作用于坏订阅**，好订阅不受影响，故 AI 链晚间不会失效
 - 节点由 provider <code>interval: 3600</code> 热刷新，不重启；订阅配置层自动更新已关闭（<code>auto_update=0</code>）
 
+## 性能调优（2026-11-10 19:45–20:15）
+
+先查阅官方文档（fw4 的 firewall_configuration）：`flow_offloading` 的作用是"降低 CPU 负载、提升转发吞吐"，默认关闭。
+
+### 已实施
+
+| 项 | 改前 | 改后 | 效果 |
+| --- | --- | --- | --- |
+| 硬件流量卸载 <code>flow_offloading_hw</code> | 1 | **0** | conntrack 里 <code>[HW_OFFLOAD]</code> 由 8 条降为 0；flowtable 不再带 <code>flags offload</code>，直连流量重新经过协议栈，Bandix / collectd 统计恢复准确 |
+| 软件卸载 <code>flow_offloading</code> | 1 | 1（保留） | 直连转发仍省 CPU |
+| <code>packet_steering</code> | 未设置 | **1** | eth1 与 5G 的 <code>rps_cpus</code> 由 <code>4</code>/<code>2</code> 变为 <code>f</code>，四核都参与软中断 |
+| socket 缓冲 | 208 KB | **4 MB** | <code>rmem_max</code> / <code>wmem_max</code> / <code>tcp_rmem</code> / <code>tcp_wmem</code> 提升，跨境长肥管道单流吞吐受益 |
+
+### 5G：160MHz 与 DFS
+
+| 配置 | 值 |
+| --- | --- |
+| 信道 / 频宽 | 36 / **HE160**（160 MHz，中心 5250 MHz） |
+| 附加项 | <code>mu_beamformer=1</code>、<code>noscan=1</code>、<code>disassoc_low_ack=0</code> |
+
+- 国行 regdb：<code>(5150-5350 @160)</code>、<code>(5725-5850 @80)</code>。因此 **160MHz 只能落在 36–64**，149 段被锁死在 80MHz
+- 36–64 的 160MHz 必然包含 DFS 信道 52–64（UNII-2A，与气象/机场雷达共用）；hostapd 已启用 <code>ieee80211h=1</code>
+- 代价：每次开机 5G 需先做 60 秒 CAC；若检测到雷达会静默 60 秒
+- 换其他国家无法规避：非 DFS 的 UNII-1 仅 100 MHz、UNII-3 仅 125 MHz，都不足 160 MHz
+- 实测收益：小米 14 Pro 1921 Mbps、iPhone 15 Pro Max 1729/1633 Mbps（80MHz 天花板为 1200 Mbps）
+
+> 中途曾把 5G 切到 149 段，实测更拥塞（4.0% vs 36 段的 1.9%，且带内有 -68/-71 dBm 的邻居 AP），已回滚。当时判断的 "-17 dBm 强干扰源" 实为扫描自激回波，不是真实邻居。
+
+### 两项"看似要改、实际无效"
+
+| 项 | 结论 |
+| --- | --- |
+| DNS <code>min_cache_ttl</code> 3600 改为 300 | 已改，但 dnsmasq 运行时是 <code>cache-size=0</code>（不缓存），该参数无作用对象；真正的 DNS 缓存在 mihomo 内，按上游 TTL 生效，不存在强制缓存 1 小时 |
+| 磁盘调度器改 <code>mq-deadline</code> | 驱动只暴露 <code>[none]</code>，无可选项 |
+
+### 备份转存
+
+配置备份原先放在 <code>/tmp</code>（tmpfs，重启即失），已转存到 <code>/mnt/sda1/router-backups/config-snapshots-20261110/</code>（8 个文件，52 KB）。
+
 ## 构建故障记录与防复发
 
 | 时间 | 运行 | 故障与原因 | 修复与复验 |
@@ -244,6 +283,13 @@
 | 19:30 | 卸载 AdGuardHome（设备 + 构建配置） |
 | 19:35 | 日志归档系统上线（每天 04:00，保留 365 天） |
 | 19:40 | fstab 改 UUID 固定挂载；补 <code>/etc/n60-direct-dns.conf</code> |
+| 19:50 | 关闭硬件流量卸载，保留软件卸载；Bandix 统计恢复准确 |
+| 19:52 | 开启 <code>packet_steering</code>（rps_cpus=f）；socket 缓冲提至 4 MB |
+| 19:56 | DNS <code>min_cache_ttl</code>/<code>use_stale_cache</code> 改为 300（核实 dnsmasq 不缓存，实际无作用） |
+| 20:05 | 5G 试切 149 段，实测更拥塞，已回滚至 36 |
+| 20:10 | 5G 改为 HE160（36 段，含 DFS 52-64）；启用 mu_beamformer / noscan / disassoc_low_ack |
+| 20:14 | 配置备份由 /tmp 转存到外置盘 |
+
 
 
 
