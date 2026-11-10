@@ -1,100 +1,171 @@
 # N60 Pro 固件需求与 AI 接手说明
 
-更新日期：2026-11-08（北京时间）。请先读本页，再读取 main 分支真实文件和 Actions 状态；本页状态是快照，不能代替实时检查。
+**更新日期：2026-11-10 16:15（北京时间）**。本页是状态快照，不能代替实时检查；请先读本页，再读取 main 分支真实文件与 Actions 最新状态。
 
 ## 目标与硬件
 
-为磊科 Netcore N60 Pro 原厂 2GB RAM＋128MB NAND 编译新版通用固件。外接约500GB硬盘不等于板载闪存。管理地址固定为192.168.100.1，LAN网段192.168.100.0/24；WAN接中兴路由器，使用DHCP，不配置PPPoE。拓扑：光猫→中兴拨号→N60 Pro→电脑、手机、NAS。
+为磊科 Netcore N60 Pro 原厂 2GB RAM＋128MB NAND 编译通用固件。外接约 500GB 硬盘不等于板载闪存。**管理地址固定为 <code>192.168.6.1</code>，LAN 网段 <code>192.168.6.0/24</code>**；WAN 接中兴路由器，使用 DHCP，不配置 PPPoE。拓扑：光猫 → 中兴拨号 → N60 Pro → 电脑、手机、NAS。
 
-用户明确要求25.12最新稳定版，已查官方最新发布标签为ImmortalWrt v25.12.2，配套Linux 6.12.103，源码提交4fc16f2985a358bd43bb522e43f05395fcbd6ed5。内核采用该稳定版配套版本，不单独拼接所谓最新Linux。后续若官方发布更新版本，应重新核验。
+用户明确要求 25.12 最新稳定版：官方标签 ImmortalWrt v25.12.2，配套 Linux 6.12.103，源码提交 <code>4fc16f2985a358bd43bb522e43f05395fcbd6ed5</code>。内核采用该稳定版配套版本，不单独拼接所谓最新 Linux。官方若发布更新版本，需重新核验。
 
 ## 用户最终确认的功能
 
 | 类别 | 要求 |
-|---|---|
-| 基础 | 中文LuCI、Argon、iStore |
-| 代理 | OpenClash＋Mihomo核心；无需重复安装多套代理 |
+| --- | --- |
+| 基础 | 中文 LuCI、Argon、iStore |
+| 代理 | OpenClash＋Mihomo 核心；不重复安装多套代理 |
 | DNS | AdGuard Home＋核心、MosDNS |
-| 驱动 | N60 Pro必要网口、交换机、Wi-Fi、USB、按键、LED驱动 |
-| 硬盘 | USB3、UAS、自动挂载、磁盘及常见文件系统支持、SMB局域网共享 |
-| 监控 | CPU、内存、负载、温度（硬件支持时）、磁盘、网络接口、设备流量及带宽监控 |
-| 性能 | 兼容的官方驱动及硬件/软件流量卸载支持；不可承诺突破宽带速度 |
+| 驱动 | N60 Pro 必要网口、交换机、Wi-Fi、USB、按键、LED 驱动 |
+| 硬盘 | USB3、UAS、自动挂载、常见文件系统、SMB 局域网共享 |
+| 监控 | CPU、内存、负载、温度（硬件支持时）、磁盘、网络接口、设备流量与带宽 |
+| 性能 | 兼容的官方驱动及流量卸载支持；不承诺突破宽带速度 |
 | 维护 | TaskPlan、必要诊断工具 |
 
-明确去掉：DDNS、Lucky、远程接入/VPN、异地组网、内网穿透、上网时间控制、设备限速和带宽整形、下载器（Aria2/qBittorrent/yt-dlp/aMule等）、Docker、媒体服务器。基础SSH本地管理不等于VPN远程接入。
+明确去掉：DDNS、Lucky、远程接入/VPN、异地组网、内网穿透、上网时间控制、设备限速与带宽整形、下载器、Docker、媒体服务器。基础 SSH 本地管理不等于 VPN 远程接入。
 
-默认启动：iStore、基础联网与后台、Bandix流量监控、collectd系统统计。默认停用：OpenClash、AdGuard Home、MosDNS、SMB/ksmbd、Watchcat、硬盘休眠服务、TaskPlan等附加服务；之后按需配置。Bandix traffic.enabled=1，data_dir=/tmp/bandix，持久化流量存储关闭，重启丢失历史，避免频繁写NAND。
+默认启动：iStore、基础联网与后台、Bandix 流量监控、collectd 系统统计。默认停用：OpenClash、AdGuard Home、MosDNS、SMB/ksmbd、Watchcat、硬盘休眠、TaskPlan。
 
 ## 参考帖子与功能取舍
 
-参考：https://www.right.com.cn/forum/forum.php?mod=viewthread&tid=8464850&highlight=n60pro 。已通过用户浏览器实际读到正文：作者说明收费私人定制，无源码链接；表格分512MB＋128MB、2GB＋128MB、2GB＋512MB。按中间列取舍，不直接照搬最右列。作者也提醒128MB闪存需谨慎安装插件依赖。
+参考 <https://www.right.com.cn/forum/forum.php?mod=viewthread&tid=8464850&highlight=n60pro>。作者说明为收费私人定制、无源码；表格分 512MB＋128MB、2GB＋128MB、2GB＋512MB 三档，按中间列取舍，不照搬最右列。作者亦提醒 128MB 闪存需谨慎安装插件依赖。
 
-已找到Bandix上游界面与核心打包仓库，使用Bandix＋LuCI Statistics覆盖监控需求，没有同时塞入旧wrtbwmon。第三方TurboACC常需要替换防火墙/内核补丁，本轮未引入；保留官方nft流量卸载组件。不能把“含卸载组件”写成“已完成性能调优”，实际启用及与代理/统计兼容性需设备验证。
+使用 Bandix＋LuCI Statistics 覆盖监控需求，未塞入旧 wrtbwmon。第三方 TurboACC 常需替换防火墙/内核补丁，本轮未引入，保留官方 nft 流量卸载组件。「含卸载组件」不等于「已完成性能调优」。
 
 ## 当前代码状态
 
-工程唯一交付位置：https://github.com/w999w/n60pro-firmware 。所有构建脚本、配置、源码锁定、说明均在仓库；不依赖任何个人电脑路径或本地文件。更换电脑或AI后，直接读取/克隆仓库与Wiki，在GitHub Actions执行。缓存可丢弃重建，不是必需数据。后续修改直接提交仓库，不创建仅存于本机的交接资料。GitHub main当前最后一次核对提交：c3a0728e3abc202e7ab07eeeded9afb31b66bfcc。后续必须先读取最新head，避免覆盖别人修改。
+- 唯一交付位置：<https://github.com/w999w/n60pro-firmware>。构建脚本、配置、源码锁定、说明全部在仓库，不依赖个人电脑路径。
+- **main 当前 head：<code>01a666d</code>**（2026-11-10 16:08，README 补充首启默认值与变更记录）。
+- 首启默认值最后改动：<code>cb77d82</code>（2026-11-10 15:43）。
+- 行尾归一化：<code>fa0295</code>（2026-11-10 16:05）。
+- 后续改动前必须先读最新 head，避免覆盖他人修改。
 
 关键文件：
-- source-lock.json：官方25.12.2及OpenClash、AdGuard LuCI、Argon、MosDNS、TaskPlan、Bandix等固定提交，两个ARM64核心下载地址与SHA256。
-- feeds-lock.json：官方v25.12.2配套packages/luci/routing/telephony/video固定提交，额外iStore feed。
-- config/extra.config：最终包选择、CCache、官方mt76驱动、nft-offload。
-- scripts/prepare.py：准备源码、移除旧Argon/MosDNS同名feed入口、2GiB设备树声明、核心校验、首次启动设置、所选包及元数据预检。
-- scripts/collect.py：FIT头、镜像大小、必需包manifest与核心暂存文件检查、SHA256。
-- .github/workflows/build.yml：Ubuntu22.04、全部CPU并行、下载-j8、失败单线程详细日志、下载及2GB CCache缓存、附件14天。
-- README.md：中文说明。docs/upstream-build-review.md是旧24.10历史报告，不得当作25.12已验证结论。
 
-工作流已改成：push或默认手动运行只预检（准备＋下载）；只有workflow_dispatch并勾选full_build才完整编译。正式编译必须在预检成功后启动。缓存目前actions/cache默认仅成功任务保存，失败预检不能假定已保存缓存。未缓存整个build_dir或staging_dir。
+| 文件 | 作用 |
+| --- | --- |
+| <code>source-lock.json</code> | 官方 25.12.2 与各插件固定提交、两个 ARM64 核心地址与 SHA256 |
+| <code>feeds-lock.json</code> | 官方配套 packages/luci/routing/telephony/video 提交，额外 iStore feed |
+| <code>config/extra.config</code> | 包选择、CCache、官方 mt76 驱动、nft-offload |
+| <code>scripts/prepare.py</code> | 准备源码、移除旧 Argon/MosDNS 同名 feed、2GiB 设备树声明、核心校验、首启设置、包与元数据预检 |
+| <code>scripts/collect.py</code> | FIT 头、镜像大小、manifest、核心暂存与 SHA256 检查 |
+| <code>.github/workflows/build.yml</code> | Ubuntu 22.04、并行下载、失败单线程详细日志、2GB CCache、附件 14 天 |
+| <code>.gitattributes</code> | 2026-11-10 新增，固定 <code>eol=lf</code>，防止 Windows 编辑引入 CRLF |
+| <code>README.md</code> | 中文说明与变更记录 |
 
-## Actions状态快照
+## 首启默认值（2026-11-10 起）
 
-- 42460778880：旧24.10失败；最终Argon中文翻译包依赖luci-app-argon-config缺失。根因是新版主题与旧feed配置包产生同名翻译定义冲突。已删除旧theme/config feed入口，尚不能仅据静态修改宣称完整修复成功。
-- 42475021038：旧24.10第4轮，用户要求后已取消；不是25.12成品。
-- 42479064844：25.12首次预检，最后检查仍运行中。
-- 42479147442：中间默认停用服务提交，已取消。
-- 42479217889：最新监控默认启动提交的预检，最后检查pending，head为c3a0728e3abc202e7ab07eeeded9afb31b66bfcc。
+由 <code>files/etc/uci-defaults/99-n60-generic</code> 写入，脚本内容在 <code>scripts/prepare.py</code> 内：
 
-链接：https://github.com/w999w/n60pro-firmware/actions 。当前没有已验证成功的25.12镜像！绿色下载诊断任务不等于固件成功，失败附件也可能仅是日志。
+| 项目 | 值 | 说明 |
+| --- | --- | --- |
+| 主机名 / 时区 | <code>N60Pro</code> / <code>CST-8</code> Asia/Shanghai | |
+| **LAN 管理地址** | **192.168.6.1 / 255.255.255.0** | 原 192.168.100.1，2026-11-10 改回 |
+| Dropbear | <code>DirectInterface=lan</code> | 直接绑定 br-lan，避免启动瞬间 22 端口绑定失败 |
+| Bandix | <code>tc_backend=netlink</code>、<code>data_dir=/tmp/bandix</code> | 固定 TC 后端；流量只写内存盘 |
+| OpenClash | <code>enable=0</code>、<code>core_type=Smart</code> | 按需开启 |
+| AdGuard Home | <code>enabled=0</code>、<code>redirect=none</code> | 按需开启，避开 53 端口冲突 |
+| 服务自启 | bandix、collectd 启用；其余附加服务停用 | |
+
+迁移旧配置可能覆盖上述默认值，恢复前需确认目标网段。
+
+## Actions 状态快照
+
+| 时间（CST） | 运行 | 事件 | 结果 | head |
+| --- | --- | --- | --- | --- |
+| 2026-11-08 21:08 | #12 | push | 成功（预检） | e96407ed |
+| 2026-11-08 21:18 | #13 | dispatch | 失败（AdGuard 路径冲突） | e96407ed |
+| 2026-11-09 10:04 | #14 | push | 成功（预检） | bf21eada |
+| 2026-11-09 11:13 | #15 | dispatch | 成功（完整构建） | bf21eada |
+| 2026-11-10 15:43 | #16 | push | 成功（预检，392 包，依赖零缺失） | cb77d827 |
+| 2026-11-10 15:51 | #17 | dispatch | 编译中（full_build=true） | cb77d827 |
+
+<https://github.com/w999w/n60pro-firmware/actions>
+
+绿色运行不等于固件可用；失败或取消的任务也可能上传日志附件。预检只证明准备阶段通过，编译结果需另行核对。
 
 ## 接手后的执行顺序
 
-1. 读取最新main、运行列表和相应日志，优先检查最新预检。并发组cancel-in-progress=false，旧预检可能占用位置；必要时取消过时预检，仅保留最新，避免浪费。
-2. 检查prepare真实make defconfig结果。当前新增了所有显式=y软件包必须保留、选中包重复定义、无条件直接依赖预检。这些检查尚未完成云端验证，解析器自身也需核实，不能机械把虚拟依赖/合法多provider当故障。
-3. 修复预检暴露的实际问题。新源码不再使用237高功率defconfig，也不再强制kmod-mt_wifi；采用官方mt76及设备默认固件。
-4. 预检成功后手动运行full_build=true。用户要求启动云端编译后即可停止等待，不必连续监控数小时；给出实际运行链接与状态。
-5. 成功后检查真实FIT镜像、目标型号、manifest、两个核心实际打包情况、体积及SHA256。collect.py目前检查的是files暂存核心，不等于已检查rootfs内部，需补最终验证。
-6. 交付具体镜像文件名、校验值及明确刷入条件。用户没有授权自动刷机/改引导/改分区。
+1. 读取最新 main、运行列表与日志，优先检查最新预检。并发组 <code>cancel-in-progress=false</code>，旧预检会占位；必要时取消过时预检。
+2. 检查 prepare 的真实 <code>make defconfig</code> 结果。现有检查：显式 =y 包必须保留、选中包不得重复定义、无条件直接依赖必须被选中。虚拟依赖与合法多 provider 不能机械判为故障。
+3. 修复预检暴露的问题。已不再使用 237 版高功率 defconfig，不再强制 <code>kmod-mt_wifi</code>，采用官方 mt76 与设备默认固件。
+4. 预检通过后手动运行并勾选 <code>full_build</code>。启动云端编译后不必连续等待数小时，给出运行链接与状态即可。
+5. 成功后核对 FIT 镜像、目标型号、manifest、两个核心是否真实打包、体积与 SHA256。<code>collect.py</code> 目前校验的是 files 暂存核心，不等于 rootfs 内部已核验。
+6. 交付文件名、校验值与刷入条件。用户未授权自动刷机、改引导或改分区。
 
 ## 重要兼容边界
 
-官方25.12 N60 Pro使用sysupgrade.itb、FIT/UBI体系，设备DTS分区也与旧237布局不同。旧版sysupgrade.bin不能简单套用。新源码设备树声明2GiB只修改RAM声明，不负责BL2 DDR初始化。必须核对现有引导、分区和恢复方式，构建成功不等于可以直接刷。用户无TTL救砖线，不要假定刷过U-Boot就一定兼容。
+官方 25.12 N60 Pro 使用 <code>sysupgrade.itb</code>、FIT/UBI 体系，设备 DTS 分区与旧 237 布局不同，旧版 <code>sysupgrade.bin</code> 不能套用。2GiB 声明只改 RAM，不负责 BL2 DDR 初始化。必须核对现有引导、分区与恢复方式；构建成功不等于可直接刷。用户无 TTL 救砖线，不要假定刷过 U-Boot 就一定兼容。
 
-## 已阅读的官方资料
+## 已确认无害的启动日志
 
-- ImmortalWrt v25.12.2 README及其配套feeds、N60 Pro DTS和filogic.mk：Linux大小写敏感文件系统、非root构建、AMD64、至少4GB RAM/25GB空间，源码固定提交。
-- OpenClash官方luci-app-openclash/Makefile：dnsmasq-full、bash/curl/CA、ip-full、Ruby/YAML、TUN、unzip及fw4依赖。
-- iStore官方README：arm64支持、luci-compat、feed集成；商店插件仍需逐项兼容，不保证全部可装。
-- GitHub缓存文档：https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
-- AdGuard最新入门：https://adguard-dns.io/kb/adguard-home/getting-started/ （旧GitHub Wiki标为过期，不能只读旧页）。注意53端口冲突及3000初始化界面。
-- OpenWrt Wiki本次访问被Anubis拦截，未声称读到全文；设备实现以官方源码核对。
+以下输出在 2026-11-10 的实机上逐条核对过，属上游或时序噪音，不要当作故障反复排查：
+
+| 日志 | 结论 |
+| --- | --- |
+| <code>mtk_soc_eth ... IRQ fe1/fe2 not found</code> | MT7986 2.5G PHY 驱动固有探测提示，eth0/eth1 均正常 Link Up |
+| <code>block: unable to load configuration (fstab)</code> | 默认 fstab 无启用挂载项，盘由 automount 挂载，无影响 |
+| <code>collectd: rrd_update_r failed</code> | 首启 /tmp/rrd 目录竞态，一分钟内自愈，统计图表正常 |
+| <code>overlayfs: null uuid</code> | squashfs 底层无 UUID，自动降级 |
+| <code>gpio_button_hotplug taints kernel</code> | 该模块设计上即 out-of-tree |
+| <code>mtdblock: MTD device is NAND</code> | 读取 MTD 分区时的建议提示 |
+| <code>odhcpd: no public prefix on lan</code> | 上游不下发 IPv6 PD |
+| <code>xhci-mtk: Transfer event ... stream ring slot</code> | UAS 模式下的流环事件，暂未出现 I/O 错误；若后续盘掉线，优先怀疑 UAS，可用 <code>usb-storage.quirks</code> 关闭 |
+| <code>bandix ... btf_vmlinux is malformed</code> | 内核未启用 CONFIG_DEBUG_INFO_BTF，tcx 后端首次失败后回退 netlink；2026-11-10 已固定 netlink，不再出现 |
 
 ## 私人配置与备份边界
 
-公开仓库/Wiki绝不放账号密码、机场订阅、控制器密钥、MAC、UUID、私人配置或备份。后续AI规则、多订阅、NAS域名和DNS配置需另行私下迁移，不从本页取凭据。
+公开仓库/Wiki 绝不放账号密码、机场订阅、控制器密钥、MAC、UUID、私人配置或备份。AI 规则、多订阅、NAS 域名与 DNS 配置另行私下迁移。
 
-正式本地备份保存在用户电脑RouterBackups目录（N60Pro-20261108-151125），包含秘密信息，不上传。之前已验证31文件哈希及归档；包含实际外置OpenClash软链接目标。若需恢复应重新核验文件，不能用原始MTD归档当普通升级镜像。
+正式本地备份在用户电脑 RouterBackups 目录（N60Pro-20261108-151125），含秘密信息，不上传。恢复前应重新核验文件，不得把原始 MTD 归档当普通升级镜像使用。
 
-用户要求：先看官方文档、先检查依赖再花几小时编译；不要反复仅说一句计划就停；不要擅自加回已删功能；正常实现步骤继续做，遇到真实不可解决的兼容条件再说明。
+用户要求：先看官方文档、先检查依赖再花数小时编译；不要只说一句计划就停；不要擅自加回已删除功能；遇到真实不可解决的兼容条件再说明。
 
 ## 构建故障记录与防复发
 
-| 运行 | 故障与原因 | 修复与复验 |
-|---|---|---|
-| [#1](https://github.com/w999w/n60pro-firmware/actions/runs/42459858842) | AdGuard 归档成员带 ./ 前缀，精确路径匹配失败 | 匹配前规范化前缀，保持哈希校验和唯一成员检查。 |
-| [#3](https://github.com/w999w/n60pro-firmware/actions/runs/42460778880) | Argon 中文翻译与旧配置插件出现同名包，最终封装依赖指向缺失的旧插件 | 移除旧 feed 入口。预检检查重复定义，成品检查 manifest。 |
-| [#7](https://github.com/w999w/n60pro-firmware/actions/runs/42479217889) | tar 启用 XZ 支持但未选中 xz-utils，Kconfig 丢弃 iStore | 显式选中 tar 和 xz-utils。以后比对 defconfig 前后包选择，失败时保留配置及包元数据。 |
-| [#8](https://github.com/w999w/n60pro-firmware/actions/runs/42480174998) | 新增诊断代码的字符串转义破坏 Python 语法 | 重建诊断代码。提交前对实际待提交内容执行 Python AST 检查。 |
-| [#11](https://github.com/w999w/n60pro-firmware/actions/runs/42483026908) | 依赖预检把 wget-any 等虚拟包误报为缺失 | 根据已选包的 Provides 解析别名。配置及源码下载已通过 [#12 预检](https://github.com/w999w/n60pro-firmware/actions/runs/42483539184)。 |
-| [#13](https://github.com/w999w/n60pro-firmware/actions/runs/42484362143) | package/install 合成根文件系统时，软件包在 /usr/bin/AdGuardHome 安装可执行文件，files 覆盖层又在同名路径创建目录 | [修复 bf21ead](https://github.com/w999w/n60pro-firmware/commit/bf21eada7183da900f090ab097262a0c1d210a81) 改用软件包核心，同步首次启动路径及 manifest 校验。语法检查已通过，完整构建待复验。 |
+| 时间 | 运行 | 故障与原因 | 修复与复验 |
+| --- | --- | --- | --- |
+| 2026-11-08 前 | #1 | AdGuard 归档成员带 <code>./</code> 前缀，精确路径匹配失败 | 匹配前规范化前缀，保留哈希校验与唯一成员检查 |
+| 2026-11-08 前 | #3 | Argon 中文翻译与旧配置插件同名包，封装依赖指向缺失插件 | 移除旧 feed 入口；预检查重复定义，成品查 manifest |
+| 2026-11-08 前 | #7 | tar 启用 XZ 支持但未选 xz-utils，Kconfig 丢弃 iStore | 显式选中 tar 与 xz-utils；失败时保留配置与包元数据 |
+| 2026-11-08 前 | #8 | 新增诊断代码的字符串转义破坏 Python 语法 | 重建诊断代码；提交前对实际内容执行 AST 检查 |
+| 2026-11-08 21:02 | #11 | 依赖预检把 wget-any 等虚拟包误报为缺失 | 按已选包的 Provides 解析别名；#12 预检通过 |
+| 2026-11-08 21:18 | #13 | 软件包在 /usr/bin/AdGuardHome 装可执行文件，files 覆盖层在同路径建目录 | bf21ead 改用软件包核心，同步首启路径与 manifest 校验 |
+| 2026-11-09 11:13 | #15 | —（无故障） | 完整构建成功，产物 n60pro-25.12-2gb-15 |
+| 2026-11-10 15:43 | #16 | —（无故障） | 预检成功：392 包、零重复定义、零缺失依赖 |
+| 2026-11-10 15:51 | #17 | 编译中 | 等待 Collect/Upload 与 SHA256 核对 |
 
-开始完整编译前，核对软件包安装路径与 files 覆盖层的文件类型，尤其是跨版本迁移时。最终验收以实际 FIT 镜像、manifest 和校验值为准。日志里的 Node.js 20 弃用提示和标记 ignored 的 Make 错误应与真正导致退出的错误分开记录。
+开始完整编译前，核对软件包安装路径与 files 覆盖层的文件类型，尤其是跨版本迁移。最终验收以真实 FIT 镜像、manifest 与校验值为准。日志里的 Node.js 20 弃用提示、被标记 ignored 的 Make 错误，要与真正导致退出的错误分开记录。
+
+## 工程卫生记录
+
+| 时间 | 事件 | 处理 |
+| --- | --- | --- |
+| 2026-11-10 15:43 | 提交 cb77d82 将 prepare.py / README.md 的换行从 LF 改为 CRLF，4 行改动显示为 +171/−167 整文件重写，git blame 被覆盖 | 2026-11-10 16:05 提交 fa0295 按 LF 重写，正文逐字节不变 |
+| 2026-11-10 16:05 | 新增 <code>.gitattributes</code>（<code>*.py/*.sh/*.yml/*.md/*.json/*.config</code> 均 <code>text eol=lf</code>） | 防止 Windows 编辑再次引入 CRLF |
+| 2026-11-10 | 提交信息带 <code>[skip ci]</code>，避免文档/行尾类提交触发无谓的预检运行 | 已生效：#17 之外未新增运行 |
+
+## 变更记录
+
+### 2026-11-10
+
+| 时间（CST） | 变更 |
+| --- | --- |
+| 15:43 | <code>cb77d82</code>：默认 LAN 管理地址 <code>192.168.100.1</code> → <code>192.168.6.1</code>；preflight.json 的 lan 字段同步；Bandix 固定 <code>tc_backend=netlink</code>；Dropbear 改 <code>DirectInterface=lan</code>；README 三处地址同步 |
+| 15:43 | 提交触发预检 Run #16 |
+| 15:51 | #16 通过：392 个软件包、零重复定义、零缺失直接依赖；preflight.json 确认 <code>lan = 192.168.6.1</code> |
+| 15:52 | 预检通过后自动触发 Run #17（<code>full_build=true</code>） |
+| 16:05 | <code>fa0295</code>：prepare.py / README.md 行尾归一化为 LF；新增 <code>.gitattributes</code>；<code>[skip ci]</code> 不触发运行 |
+| 16:08 | <code>01a666d</code>：README 补充「首启默认值」与「变更记录」两节 |
+
+### 2026-11-09
+
+| 时间（CST） | 变更 |
+| --- | --- |
+| 11:13 | Run #15 完整构建成功（<code>bf21eada</code>），产物 <code>n60pro-25.12-2gb-15</code> |
+
+### 2026-11-08
+
+| 时间（CST） | 变更 |
+| --- | --- |
+| 21:08 | Run #12 预检通过（<code>e96407ed</code>） |
+| 21:18 | Run #13 完整构建失败：AdGuard Home 路径冲突，随后 <code>bf21ead</code> 修复 |
