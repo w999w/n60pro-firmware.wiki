@@ -1,6 +1,6 @@
 # N60 Pro 固件需求与 AI 接手说明
 
-**更新日期：2026-11-10 18:45（北京时间）**。本页是状态快照，不能代替实时检查；请先读本页，再读取 main 分支真实文件与 Actions 最新状态。
+**更新日期：2026-11-10 19:45（北京时间）**。本页是状态快照，不能代替实时检查；请先读本页，再读取 main 分支真实文件与 Actions 最新状态。
 
 ## 目标与硬件
 
@@ -153,6 +153,51 @@
 | 内核 | gbc76c13（标准） | **alpha-smart-gdaf3ad0** | 盘上备份恢复 |
 | geodata | 缺 GeoIP.dat / ASN.mmdb / Model.bin | 齐全（56.8 MB） | 从盘上复制，未重新下载 |
 
+## 晚间运维记录（2026-11-10 18:45–19:40）
+
+### 网络基础
+
+| 项目 | 变更 |
+| --- | --- |
+| 无线 | 2.4G <code>WIFI-2.4G</code> / 5G <code>WIFI-5G</code>，<code>sae-mixed</code>（SAE + WPA2 过渡），密码 <code>woshileifeng</code> |
+| IPv6 | 按官方文档改用 relay：<code>dhcp.lan</code> 与 <code>dhcp.wan6</code> 的 <code>ra/dhcpv6/ndp</code> 均为 <code>relay</code>，<code>dhcp.wan6.master=1</code>。上游无 PD，客户端通过中继获得 <code>240e:30c:def:3d00::/64</code> 地址，TCP 出网已验证（ping6 被上游过滤属正常） |
+| NAS | 飞牛 fnOS 固定 <code>192.168.6.100</code>；dnsmasq 增加静态域名 <code>nas.q88p.cc</code>；DHCP 池改为 110-249 避开该地址 |
+| 挂载 | fstab 改为按 UUID <code>[PRIVATE_DISK_UUID]</code> 挂载到 <code>/mnt/sda1</code> 并启用，取代原热插拔挂载，消除开机竞态与设备名漂移（原按 <code>sda1</code> 命名） |
+| DNS 文件 | 补回 <code>/etc/n60-direct-dns.conf</code>。该文件被 <code>dnsmasq_resolvfile</code> 与 <code>default_resolvfile</code> 引用，缺失会影响停用 OpenClash 后的 DNS 恢复 |
+
+### OpenClash 优化
+
+| 项 | 变更 | 依据 |
+| --- | --- | --- |
+| 出口权重 | <code>policy-priority</code> 由 <code>DMIT:1.2</code> 改为 <code>DMIT:3</code> | 实测坏订阅台湾节点 98ms，好订阅美国节点 167–189ms，1.2 倍权重压不住；改后实际连接全部走 DMIT，垃圾节点 0 条 |
+| AI 空壳 | 删除 <code>AI-US-Combined-Backup</code> 组与 <code>AI-Combined-US</code> provider | 坏订阅只有台湾节点，按"美国"过滤后为 0，该组恒为 REJECT |
+| AI 链路 | 保持两档：<code>AI-US-Preferred</code>（filter <code>(?i)AI\|家宽</code>）→ <code>AI-US-DMIT-Backup</code>（exclude 同一表达式） | 符合"先 AI/家宽，再美国普通节点" |
+| geodata | 删除 <code>GeoIP.dat</code>、<code>GeoSite.dat</code>、<code>ASN.mmdb</code>（35.3 MB），关闭 5 个 geodata 自动更新开关 | 配置中 GEOIP/GEOSITE 规则为 0 条，数据从未被查询，更新还会触发重启 |
+| 规则集 | <code>global-media</code>（classical yaml，953 条）改为 <code>category-media</code>（mrs，1580 条） | 降低解析开销 |
+| DNS | 增加 <code>dns.cloudflare.com</code> DoH 作为 <code>nameserver</code> 冗余 | Foreign 组异常时不至于 DNS 全断 |
+
+> 曾尝试给 dnsmasq 增加 <code>223.5.5.5</code> 作为备用上游，随后撤回：dnsmasq 多 server 是并发择优而非故障转移，会让部分国外域名拿到被污染的解析结果，破坏 redir-host 分流。
+
+### 日志归档
+
+| 项 | 配置 |
+| --- | --- |
+| 前提 | <code>logread</code> 读的是 <code>/tmp/log</code>（tmpfs），日志本就不占闪存；瓶颈是 128 KB 环形缓冲极易覆盖 |
+| 缓冲 | <code>log_size</code> 128 KB 改为 1024 KB |
+| 归档 | <code>/usr/bin/n60-log-archive.sh</code>，每日 04:00 由 cron 执行，输出 <code>/mnt/sda1/logs/syslog-YYYY-MM-DD.log</code>，内容含 syslog、dmesg 与固件信息 |
+| 轮转 | 超过 1 天 gzip；超过 365 天删除；外置盘未挂载时直接退出 |
+| 已修问题 | gzip 会重置 mtime 导致超期文件永不删除，改为按文件名日期 <code>touch -t</code> 还原；busybox 的 find 不支持 <code>-delete</code>，改用 <code>-exec rm -f</code> |
+
+### 卸载与精简
+
+<code>adguardhome</code> 与 <code>luci-app-adguardhome</code> 已卸载（355 降至 350 包），并从 <code>config/extra.config</code> 移除，避免下次构建带回。
+
+### 订阅结构（背景）
+
+- 两条订阅：<code>Combined</code>（自建云服务器整合，仅 2 个台湾节点）、<code>DMIT</code>（付费，8 个：香港专线 1、LAX 3、AI家宽 3、ATT家宽 1）
+- 高峰时段（18:00–24:00）关闭美日韩的策略**只作用于坏订阅**，好订阅不受影响，故 AI 链晚间不会失效
+- 节点由 provider <code>interval: 3600</code> 热刷新，不重启；订阅配置层自动更新已关闭（<code>auto_update=0</code>）
+
 ## 构建故障记录与防复发
 
 | 时间 | 运行 | 故障与原因 | 修复与复验 |
@@ -193,6 +238,13 @@
 | 18:27 | OpenClash 插件升级 <code>0.47.156</code> → <code>0.48.002</code>（本机下载 apk 后安装） |
 | 18:28 | 恢复 OpenClash UCI 与配置；服务启动，7 个端口监听；透明代理验证通过 |
 | 18:30 | 无线改为 <code>WIFI-2.4G</code> / <code>WIFI-5G</code>（sae-mixed）；IPv6 relay 生效；NAS 固定 <code>192.168.6.100</code> |
+| 19:05 | NAS 固定 <code>192.168.6.100</code>；dnsmasq 增加 <code>nas.q88p.cc</code>；DHCP 池改 110-249 |
+| 19:15 | OpenClash <code>policy-priority</code> 改为 <code>DMIT:3</code>；删除 AI 空壳组与 provider |
+| 19:25 | 删除 3 个未使用 geodata 文件、关闭 5 个 geodata 开关、cron 精简至 4 条 |
+| 19:30 | 卸载 AdGuardHome（设备 + 构建配置） |
+| 19:35 | 日志归档系统上线（每天 04:00，保留 365 天） |
+| 19:40 | fstab 改 UUID 固定挂载；补 <code>/etc/n60-direct-dns.conf</code> |
+
 
 
 ### 2026-11-09
