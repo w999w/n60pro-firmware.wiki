@@ -1,6 +1,6 @@
 # N60 Pro 固件需求与 AI 接手说明
 
-**更新日期：2026-11-10 16:15（北京时间）**。本页是状态快照，不能代替实时检查；请先读本页，再读取 main 分支真实文件与 Actions 最新状态。
+**更新日期：2026-11-10 18:45（北京时间）**。本页是状态快照，不能代替实时检查；请先读本页，再读取 main 分支真实文件与 Actions 最新状态。
 
 ## 目标与硬件
 
@@ -77,7 +77,7 @@
 | 2026-11-09 10:04 | #14 | push | 成功（预检） | bf21eada |
 | 2026-11-09 11:13 | #15 | dispatch | 成功（完整构建） | bf21eada |
 | 2026-11-10 15:43 | #16 | push | 成功（预检，392 包，依赖零缺失） | cb77d827 |
-| 2026-11-10 15:51 | #17 | dispatch | 编译中（full_build=true） | cb77d827 |
+| 2026-11-10 15:51 | #17 | dispatch | **成功（1:54:28）** | cb77d827 |
 
 <https://github.com/w999w/n60pro-firmware/actions>
 
@@ -120,6 +120,39 @@
 
 用户要求：先看官方文档、先检查依赖再花数小时编译；不要只说一句计划就停；不要擅自加回已删除功能；遇到真实不可解决的兼容条件再说明。
 
+## 刷机与部署验证（2026-11-10 18:30）
+
+刷入 Run #17 产物后的实测结果。镜像 SHA256 <code>7a575e8f12b2f04c1d4eb0e009c421184a601c2d5868a07aa2a33eea76ab8f0b</code>，FIT 头正常，manifest 355 个包。
+
+| 项目 | 结果 |
+| --- | --- |
+| 管理地址 | <code>192.168.6.1</code> 生效；首启 uci-defaults 已执行并消费 |
+| Bandix BTF 警告 | 消失；<code>resolved backend: netlink</code>，ingress/egress 一次挂载成功 |
+| Dropbear 绑定失败 | 消失；<code>DirectInterface=lan</code> 生效 |
+| 内核 | <code>Mihomo Meta alpha-smart-gdaf3ad0</code>（Smart，含 LightGBM） |
+| OpenClash 插件 | <code>0.48.002</code> |
+| 无线 | 2.4G <code>WIFI-2.4G</code> / 5G <code>WIFI-5G</code>，<code>sae-mixed</code>（SAE + WPA2/WPA3 过渡，CCMP） |
+| IPv6 | relay 模式（上游无 PD）；客户端获得 <code>240e:30c:def:3d00::/64</code> 地址，TCP 出网正常 |
+| NAS | 飞牛 fnOS，固定 <code>192.168.6.100</code>；DHCP 池调整为 110-249 |
+| overlay | 7.9 MB / 42.1 MB（OpenClash 数据经软链存放在外置盘） |
+
+### 本次踩到的坑
+
+| 现象 | 原因 | 处理 |
+| --- | --- | --- |
+| <code>unsupported type: smart</code> | 镜像自带 Smart 内核，刷机后在面板点过「更新内核」，被换成标准构建 <code>gbc76c13</code> | 用盘上的 <code>alpha-smart-gdaf3ad0</code> 换回，smart 组解析通过 |
+| 代理端口返回 407 | 配置启用了代理认证（Clash / hHPt6IlB） | 正常行为，客户端需带凭据 |
+| <code>/etc/openclash</code> 占用 overlay | 数据被拷进闪存 | 改回软链指向 <code>/mnt/sda1/openclash/home</code>，overlay 由 26 MB 降至 7.9 MB |
+| 启动报 <code>/etc/crontabs/root</code> 缺失 | 刷机清空 crontab | 从恢复包还原 11 行（含 7 条 openclash 任务） |
+
+### OpenClash 升级记录
+
+| 组件 | 升级前 | 升级后 | 来源 |
+| --- | --- | --- | --- |
+| 插件 | 0.47.156 | **0.48.002** | 本机下载 <code>luci-app-openclash-0.48.002.apk</code> 后 <code>apk add</code> |
+| 内核 | gbc76c13（标准） | **alpha-smart-gdaf3ad0** | 盘上备份恢复 |
+| geodata | 缺 GeoIP.dat / ASN.mmdb / Model.bin | 齐全（56.8 MB） | 从盘上复制，未重新下载 |
+
 ## 构建故障记录与防复发
 
 | 时间 | 运行 | 故障与原因 | 修复与复验 |
@@ -156,6 +189,11 @@
 | 15:52 | 预检通过后自动触发 Run #17（<code>full_build=true</code>） |
 | 16:05 | <code>fa0295</code>：prepare.py / README.md 行尾归一化为 LF；新增 <code>.gitattributes</code>；<code>[skip ci]</code> 不触发运行 |
 | 16:08 | <code>01a666d</code>：README 补充「首启默认值」与「变更记录」两节 |
+| 18:23 | OpenClash 内核换回 Smart 构建：<code>gbc76c13</code> → <code>alpha-smart-gdaf3ad0</code> |
+| 18:27 | OpenClash 插件升级 <code>0.47.156</code> → <code>0.48.002</code>（本机下载 apk 后安装） |
+| 18:28 | 恢复 OpenClash UCI 与配置；服务启动，7 个端口监听；透明代理验证通过 |
+| 18:30 | 无线改为 <code>WIFI-2.4G</code> / <code>WIFI-5G</code>（sae-mixed）；IPv6 relay 生效；NAS 固定 <code>192.168.6.100</code> |
+
 
 ### 2026-11-09
 
