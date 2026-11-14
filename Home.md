@@ -2,7 +2,7 @@
 
 **磊科 Netcore N60 Pro（2GB RAM）定制固件**。基于 ImmortalWrt 25.12.2 / Linux 6.12.103，GitHub Actions 每天 01:00 自动构建。
 
-**更新日期：2026-11-10 20:20（北京时间）**。本页是索引，具体内容按专题分页。
+**更新日期：2026-11-14（北京时间）**。本页是索引，具体内容按专题分页。
 
 ---
 
@@ -13,7 +13,7 @@
 | 固件 | ImmortalWrt 25.12.2 <code>r38135-0c4cd0f9920a</code>，内核 6.12.103 |
 | 管理地址 | <code>192.168.6.1</code>（LAN <code>192.168.6.0/24</code>） |
 | 无线 | 2.4G <code>WIFI-2.4G</code> / 5G <code>WIFI-5G</code>，sae-mixed；5G 为 160MHz |
-| 代理 | OpenClash 0.48.002 ＋ Smart 内核，规则模式，开机自启 |
+| 代理 | OpenClash 0.48.002 ＋ Meta alpha-gbc76c13，redir-host 规则模式，开机自启 |
 | NAS | 飞牛 fnOS，<code>192.168.6.100</code>，内网域名 <code>nas.q88p.cc</code> |
 | 存储 | 外置 457GB 机械盘，fstab 按 UUID 挂载到 <code>/mnt/sda1</code> |
 | 日志 | 每天 04:00 归档到 <code>/mnt/sda1/logs/</code>，保留 365 天 |

@@ -7,28 +7,27 @@
 | 项 | 值 |
 | --- | --- |
 | 插件 | <code>luci-app-openclash 0.48.002</code> |
-| 内核 | <code>Mihomo Meta alpha-smart-gdaf3ad0</code>（arm64，含 LightGBM） |
+| 内核 | <code>Mihomo Meta alpha-gbc76c13</code>（arm64，当前实际运行版本） |
 | 配置文件 | <code>/etc/openclash/config/home.yaml</code>（源）→ <code>/etc/openclash/home.yaml</code>（运行态） |
-| 模式 | <code>en_mode=redir-host</code>、<code>proxy_mode=rule</code>、<code>core_type=Smart</code> |
+| 模式 | <code>en_mode=redir-host</code>、<code>proxy_mode=rule</code>、<code>core_type=Meta</code> |
 | 端口 | 7890 HTTP / 7891 SOCKS / 7892 redir / 7893 mixed / 7895 TProxy / 7874 DNS / 9090 面板 |
 | 面板认证 | 用户名 <code>Clash</code>，密码见私有凭据；代理端口同样需要认证，否则返回 407 |
 
 ## 代理组
 
-共 16 个组。主出口是 Smart 组，权重偏向好订阅：
+日常出口为 `Daily-Auto`（url-test），同时使用 Combined 和 DMIT。保留当前游戏直连、redir-host 和普通 Meta 配置；用户确认该配置已减少 LOL 延迟与卡顿，不据此单独推断某一参数是改善原因。
 
-<code>policy-priority: DMIT:3</code> —— 评分按 <code>延迟 ÷ 3</code> 计算。实测把台湾垃圾节点（98ms）压过美国好节点（167–189ms）的问题解决，实际连接全部走 DMIT。
+## AI 链路（三档，2026-11-14恢复）
 
-## AI 链路（两档）
+OpenAI / Claude / Gemini → AI-US-Priority（fallback），依次选择：
 
-<code>OpenAI / Claude / Gemini → AI-US-Priority (fallback)</code>
-<code>  ├─ AI-US-Preferred       use AI-DMIT-US, filter (?i)AI|家宽   → 4 个家宽</code>
-<code>  └─ AI-US-DMIT-Backup     use AI-DMIT-US, exclude-filter 同上 → 3 个美国普通节点</code>
+1. AI-US-Preferred：DMIT 美区，名称包含 AI **或** 家宽。
+2. AI-US-DMIT-Backup：DMIT 其他美区节点。
+3. AI-US-Combined-Backup：组合订阅中的美区节点。
 
-探测 URL <code>https://api.openai.com/v1/models</code>，期望状态码 <code>401</code>，间隔 60s。
+第三档复制 Combined 的 HTTP provider 来源和小时更新周期，另加美区过滤；不写入任何订阅地址。AI 探测使用 OpenAI models 接口、期望 401，此探测不保证 Claude/Gemini 的完整业务可用性。全部不可用时 REJECT，不回退直连或非美区。
 
-- 原第三档 <code>AI-US-Combined-Backup</code> 已删除：坏订阅只有台湾节点，按"美国"过滤后为 0，该组恒为 REJECT
-- 设计意图：**先 AI/家宽，家宽都没有才用美国普通节点**，两者都不可用则 REJECT（不用机房 IP 污染风控）
+此前因组合订阅暂时没有美区节点而删除第三档，不符合用户的长期兜底要求；2026-11-14 已恢复，运行 API 当时显示筛出 20 个节点，优先出口仍为 AI-US-Preferred。订阅随时变化，节点数仅为该次快照。
 
 ## 规则
 
@@ -76,3 +75,15 @@
 | 代理端口返回 <code>407</code> | 启用了代理认证，客户端需带用户名密码（透明代理不需要） |
 | <code>unsupported type: smart</code> | 内核被换成标准构建；需用 Smart 内核 |
 | 面板显示只有 3 个节点 | <code>exclude-filter</code> 过滤了"到期/流量/剩余"类条目 |
+
+## 2026-11-14 复核与变更
+
+- 保留用户已确认改善 LOL 体验的配置，不切换 Smart、不调整游戏分流。
+- 恢复上述三级 AI 回退；源配置和自定义规则修改前已在设备外接盘私下备份。
+- DeepSeek 接入 MetaCubeX/meta-rules-dat 的在线 classical 规则集，每日刷新。上游当前列出 deepseek.com、deepseeksvc.com；保留既有 deepseek.ai 后缀直连。DOMAIN-SUFFIX 同时覆盖子域名，无需逐个枚举 chat/api/www。
+- 三个 DeepSeek 域名后缀使用国内直连 DoH，避免被通用 AI DNS 策略送往美区。未添加固定 IP 直连。
+- 当前规则使用独立 MRS/YAML providers，未发现 GEOIP/GEOSITE 规则或 DNS geoip/geosite 依赖；保留 GEO 数据库自动更新关闭，规则 providers 自行每日更新。以后添加数据库依赖时应重新评估。
+- 核心在闪存真实目录；proxy_provider/rule_provider 指向 /tmp/openclash，当前设备有 init/rc.local 重建调用。设备现状与下次构建首启逻辑应分别验证。
+- 本次不改固件构建、不触发 Actions。运行配置校验通过；不把已有 TLS 测速差异视作 Smart/url-test 的因果证明。
+
+在线 DeepSeek 规则来源：https://github.com/MetaCubeX/meta-rules-dat/blob/meta/geo/geosite/classical/deepseek.yaml
