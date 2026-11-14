@@ -2,6 +2,23 @@
 
 > 按时间倒序。详细方案见各专题页：[Requirements](Requirements)、[Build-and-Release](Build-and-Release)、[Flash-and-First-Boot](Flash-and-First-Boot)、[OpenClash](OpenClash)、[Network-and-Wireless](Network-and-Wireless)、[Operations](Operations)、[Troubleshooting](Troubleshooting)。
 
+## 2026-11-14
+
+| 范围 | 变更与验证 |
+| --- | --- |
+| 设备 | 用户确认当前设置减少 LOL 延迟卡顿，保留 Meta、redir-host 与游戏直连 |
+| AI | 恢复三级美区回退；运行 API 当时显示 Combined 美区 20 节点，优先第一档 |
+| DeepSeek | 接入在线规则集，补 deepseeksvc.com，三个相关后缀使用国内直连 DNS |
+| 验证 | 配置 -t 通过；运行配置、AI 组、DeepSeek/NAS HTTP 200；未模拟全部出口故障 |
+| 文档 | 按原专题格式重整 README/Wiki；区分镜像默认与设备现状；移除正文私人标识 |
+
+## 2026-11-11 至 11-13（交接记录）
+
+- #38 完整编译及 nightly 发布成功；#39–#41 实际跳过 Compile/Collect。
+- 仓库新增 HTTPS、数据目录助手、hd-idle 自启；核心恢复闪存真实目录，去掉种子副本。
+- 设备补充命名、LED 与无盘启动钩子，详情见交接报告摘要和对应专题；不保证全部写入镜像。
+- 排查网页慢曾改 Smart 为 url-test 并回滚 mux；普通 Meta 替换原因未确认。
+
 ## 2026-11-10
 
 | 时间（CST） | 变更 |

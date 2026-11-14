@@ -1,91 +1,56 @@
 # 网络与无线
 
-> 设备侧组网事实与调优结果。代理配置见 [OpenClash](OpenClash)，日常维护见 [Operations](Operations)。
+> 2026-11-14 设备现状；这些私人配置不会自动进入新镜像。代理见 [OpenClash](OpenClash)。
 
 ## 接口与地址
 
-| 项 | 值 |
+| 项 | 当前配置 |
 | --- | --- |
-| LAN | <code>br-lan 192.168.6.1/24</code>，DHCP 池 **110–249** |
-| WAN | <code>eth1</code> DHCP，上级中兴路由器分配（如 192.168.5.3） |
-| IPv6 | WAN 获得 <code>240e:…::/64</code>；LAN 用 ULA <code>fd68:…::/60</code> 加中继的全局地址 |
-| 静态租约 | NAS <code>[PRIVATE_DEVICE_MAC] → 192.168.6.100</code> |
-| 本地域名 | <code>nas.q88p.cc → 192.168.6.100</code>（dnsmasq 静态记录） |
+| 拓扑 | 光猫 → 中兴拨号 → N60 Pro → 客户端 |
+| LAN | br-lan，192.168.6.1/24 |
+| WAN | eth1，DHCP，上级网关 192.168.5.1 |
+| NAS | 192.168.6.100，静态租约；设备 MAC 不在公开文档记录 |
+| NAS 域名 | nas.q88p.cc 在 OpenClash hosts 指向上述内网地址 |
+| DNS | dnsmasq → 127.0.0.1:7874 → OpenClash；noresolv=1 |
 
-## IPv6：relay 模式
+DNS 链依赖 OpenClash。停用代理后应检查 dnsmasq 是否正确恢复上游，不要假定停止核心就一定能正常解析。
 
-上游（中兴）**不下发 DHCPv6-PD 前缀**，所以 LAN 无法通过常规前缀委派获得公网 IPv6。按官方文档改用中继：
+## IPv6
 
-<code>dhcp.lan: ra=relay dhcpv6=relay ndp=relay</code>
-<code>dhcp.wan6: ra=relay dhcpv6=relay ndp=relay master=1 interface=wan6</code>
+当前 LAN/WAN6 使用 RA、DHCPv6、NDP relay。交接报告记录客户端已获得公网 IPv6，并有 IPv6 ping 与 AAAA 解析成功结果；本次未重新做全部客户端测试。
 
-效果：客户端从中继获得 <code>240e:30c:def:3d00::/64</code> 地址，TCP 出网正常。**ping6 不通属正常**——ICMPv6 被上游过滤，不影响实际使用。
+relay 是现有部署选择，不代表已证明上游永久不支持 PD。排查应核对前缀、默认路由、DNS和实际连接，不把所有 ping6 失败都视作正常，也不忽略 ICMPv6 对正常 IPv6 的作用。
 
 ## 无线
 
-| 频段 | SSID | 加密 | 频宽 | 信道 | 功率 |
-| --- | --- | --- | --- | --- | --- |
-| 2.4G | <code>WIFI-2.4G</code> | <code>sae-mixed</code> | HE20 | 1 | 默认 |
-| 5G | <code>WIFI-5G</code> | <code>sae-mixed</code> | **HE160** | 36 | 28 dBm |
+历史设备配置为 WIFI-2.4G / WIFI-5G、sae-mixed，5G HE160、主信道 36。该表述是设备配置记录，不是构建首启默认承诺；无线参数变化后需重新读取。
 
-- <code>sae-mixed</code> = SAE 加 WPA2/WPA3 过渡，新旧设备都能连
-- 5G 附加：<code>mu_beamformer=1</code>、<code>noscan=1</code>、<code>disassoc_low_ack=0</code>
+160MHz 若覆盖 DFS 频段，启动前可能进行 CAC，雷达事件也可能引起换信道或中断。具体等待时间与地区、信道、驱动及事件有关，不保证每次恰好 60 秒。
 
-### 为什么 160MHz 只能落在 36 段
+不通过改变国家码绕过当地限制。协商速率不等于真实吞吐；游戏优先观察丢包、抖动和实际对局延迟。
 
-国行 regdb：
+## 外接盘
 
-<code>(5150 - 5350 @160)</code> 允许 160MHz，覆盖信道 36–64
-<code>(5725 - 5850 @80)</code> 5.8G（149 段）锁死 80MHz
-
-36–48 只有 80MHz 宽，凑不出 160，所以 **160MHz 必然包含 DFS 信道 52–64**（UNII-2A，与气象/机场雷达共用）。hostapd 已启用 <code>ieee80211h=1</code>。
-
-**代价与现象**：
-
-| 现象 | 说明 |
+| 项 | 当前状态 |
 | --- | --- |
-| 重启后 5G 晚约 60 秒出现 | CAC 雷达检测；2.4G 正常，不是故障 |
-| 5G 偶发消失 30–60 秒 | 检测到雷达后按法规静默让出信道，会自动恢复 |
-| 老设备连不上 5G | 部分设备不支持 DFS 信道 |
+| 容量 / 文件系统 | 约 457.4GiB，ext4 |
+| 挂载 | 按 UUID 配置，目标 /mnt/sda1；UUID 不公开记录 |
+| 驱动 | USB 存储 / UAS |
+| 挂载选项 | 交接实测 rw,relatime；不沿用旧文档 noatime 结论 |
+| Bandix | /mnt/sda1/bandix；无盘回退 /tmp/bandix |
+| OpenClash | 核心在闪存，providers/rules 在内存盘 |
+| hd-idle | 10 分钟空闲休眠；周期写入可能唤醒 |
 
-**换国家不能规避**：非 DFS 的 UNII-1 仅 100 MHz、UNII-3 仅 125 MHz，都不足 160 MHz。
+不要只凭设备名推断同一块盘。UUID 固定挂载与脚本仍匹配 sda 的限制是两回事，换盘或设备名变化后应重新核对。
 
-**实测收益**（6 台 5G 客户端）：
+## 转发与游戏
 
-| 设备 | 频宽 | 协商速率 |
-| --- | --- | --- |
-| 小米 14 Pro | 160MHz | 1921 Mbps |
-| iPhone 15 Pro Max | 160MHz | 1729 / 1633 Mbps |
-| iPad | 80MHz | 1200 / 1200 Mbps |
-| 小爱音箱（WiFi 5） | 80MHz | 390 / 433 Mbps |
-| 中兴摄像头 | 40MHz | 287 / 219 Mbps |
-| Apple Watch | 20MHz | 65 / 72 Mbps |
-
-退出 160MHz 的命令：<code>uci set wireless.radio1.htmode='HE80' && uci commit wireless && wifi reload</code>
-
-## 挂载
-
-| 项 | 值 |
+| 项 | 2026-11-14 核对 |
 | --- | --- |
-| 方式 | fstab 按 **UUID** <code>[PRIVATE_DISK_UUID]</code> → <code>/mnt/sda1</code>，<code>options=noatime</code> |
-| 时机 | <code>S11fstab</code>（约 12 秒），早于 <code>S99openclash</code> |
-| 磁盘 | 457 GB ext4，机械，UAS 驱动 |
+| 软件流量卸载 | 开启 |
+| 硬件流量卸载 | 关闭 |
+| OpenClash | 普通 Meta、redir-host、规则模式 |
+| 游戏规则 | 国内及国际游戏规则集置前直连 |
+| 上级链路 | 到中兴 3 次 ping，0% 丢包，约 0.33–0.58ms；仅短时样本 |
 
-这样即使设备名从 <code>sda</code> 漂移到 <code>sdb</code>，软链也不会断。
-
-## 转发性能参数
-
-| 项 | 值 | 理由 |
-| --- | --- | --- |
-| <code>flow_offloading_hw</code> | **0** | 硬件卸载绕过协议栈，Bandix/collectd 统计不到（实测 8 条流被卸载）；WAN 仅 1 Gbps，软件转发足够 |
-| <code>flow_offloading</code> | 1 | 直连转发仍省 CPU |
-| <code>packet_steering</code> | 1 | <code>rps_cpus</code> 由 <code>4</code>/<code>2</code> 变为 <code>f</code>，四核都参与软中断 |
-| socket 缓冲 | 4 MB | <code>rmem_max</code>/<code>wmem_max</code>/<code>tcp_rmem</code>/<code>tcp_wmem</code> 提升，跨境长肥管道受益 |
-| TCP 拥塞控制 | cubic | 内核未编 BBR 模块，只有 reno/cubic |
-
-## 相关文件
-
-| 文件 | 作用 |
-| --- | --- |
-| <code>/etc/n60-direct-dns.conf</code> | OpenClash 的 <code>dnsmasq_resolvfile</code> 引用；缺失会影响停用 OpenClash 后的 DNS 恢复 |
-| <code>/etc/sysctl.conf</code> | socket 缓冲与 conntrack 相关参数 |
+用户确认现有配置减少 LOL 延迟卡顿，因此保留，不把旧文档中的 packet_steering、缓冲或某个核心模式单独认定为改善原因。真实晚高峰表现仍需游戏内观察。

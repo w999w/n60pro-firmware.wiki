@@ -1,68 +1,58 @@
 # 构建与发布
 
-> 构建在 GitHub Actions 上跑，不依赖个人电脑。刷入与首启设置见 [Flash-and-First-Boot](Flash-and-First-Boot)。
+> 构建在 GitHub Actions 完成，不依赖个人电脑。所有可复现脚本与配置在主仓库；Wiki 保存说明，不保存私人数据。
 
-## 代码状态
-
-- 唯一交付位置：<https://github.com/w999w/n60pro-firmware>
-- 全部构建脚本、配置、源码锁定、说明都在仓库内
-- 改动前必须先读最新 head，避免覆盖他人修改
-
-关键文件：
+## 关键文件
 
 | 文件 | 作用 |
 | --- | --- |
-| <code>source-lock.json</code> | 官方 25.12.2 与各插件固定提交、ARM64 核心地址与 SHA256 |
-| <code>feeds-lock.json</code> | 官方配套 packages/luci/routing/telephony/video 提交，额外 iStore feed |
-| <code>config/extra.config</code> | 包选择、CCache、官方 mt76 驱动、nft-offload（已移除 AdGuardHome 与 Watchcat） |
-| <code>scripts/prepare.py</code> | 准备源码、2GiB 设备树声明、核心校验、首启设置、包与元数据预检 |
-| <code>scripts/collect.py</code> | FIT 头、镜像大小、manifest、核心暂存与 SHA256 检查 |
-| <code>.github/workflows/build.yml</code> | Ubuntu 22.04、并行下载、2GB CCache、定时与手动触发、指纹跳过 |
-| <code>.gitattributes</code> | 固定 <code>eol=lf</code>，防止 Windows 编辑引入 CRLF |
+| source-lock.json | 固件/插件提交；Smart 核心使用滚动 release 与文件名模式 |
+| feeds-lock.json | 配套 feeds 提交 |
+| config/extra.config | 包选择、CCache、驱动与工具 |
+| scripts/prepare.py | 源码、2GiB DTS、核心下载、首启助手、依赖预检 |
+| scripts/collect.py | 单一型号镜像、FIT 头、体积、manifest、暂存核心与校验值 |
+| .github/workflows/build.yml | Ubuntu 22.04、nproc 编译、下载缓存及 2GB CCache、发布 |
+| .gitattributes | LF 行尾约束 |
+
+当前目标为 ImmortalWrt 25.12.2 / Linux 6.12.103。它是选定基线，不代表持续追踪最新系统或内核；源码/包更新需独立审核。
 
 ## 触发规则
 
-| 触发方式 | 执行内容 |
+| 触发 | 实际行为 |
 | --- | --- |
-| <code>push</code> 到 main（改动 <code>scripts/**</code>、<code>config/**</code>、<code>*.yml</code>、<code>*-lock.json</code>） | 预检 ＋ 下载源码，**不编译** |
-| 手动 <code>workflow_dispatch</code>（勾选 <code>full_build</code>） | 完整编译 |
-| **定时 <code>schedule</code>：每天 01:00（CST）** | 完整编译，无需人工 |
-| 定时任务中输入未变化 | 指纹命中则跳过编译（见下） |
+| 每天 01:00 北京时间 | 定时运行；指纹命中会跳过 Compile / Collect |
+| main 构建相关文件变更 | 预检与源码下载，不完整编译 |
+| 手动 full_build | 未命中成功指纹时完整编译 |
+| 手动 full_build＋force_rebuild | 忽略指纹，强制完整编译 |
+| README / Wiki 文档修改 | 不在构建 push 路径内，不主动编译 |
 
-> GitHub 的 cron 一律按 UTC：<code>0 17 * * *</code> = 北京时间次日 01:00。定时任务在高峰期可能延迟数十分钟。
+cron 0 17 * * * 为 UTC，对应北京时间次日 01:00；运行可能延迟。
 
-## 指纹跳过机制
+## 缓存与验证
 
-对 <code>source-lock.json</code>、<code>feeds-lock.json</code>、<code>config/**</code>、<code>scripts/**</code>、<code>build.yml</code> 计算内容指纹：
+缓存 openwrt/dl 与 /home/runner/.ccache；不缓存整个 build_dir/staging_dir。正常编译 make -j nproc，失败单线程详细重试可能增加耗时。缓存主要改善重复构建，不能保证冷构建时长。
 
-- 用 <code>actions/cache/restore</code> 的 <code>lookup-only</code> 查询该指纹是否已成功构建过
-- 命中则跳过 <code>Compile</code>/<code>Collect</code>，只跑预检与上传诊断
-- 只有整套流程（含 artifact 上传）成功后才写入标记；上传失败会自动重试
-- <code>push</code> 触发的预检**不写标记**，避免误跳过
-- 需要强制重编时，手动触发并勾选 <code>force_rebuild</code>
+预检检查显式包是否被 defconfig 丢弃、重复定义、直接依赖与 Provides。预检通过不证明完整编译或实际启动成功。Collect 对核心检查基于暂存目录，也不等于已从最终 rootfs 解包核验。
 
-## Actions 快照（2026-11-10）
+## 成功运行与发布
 
-| 时间（CST） | 运行 | 事件 | 结果 |
-| --- | --- | --- | --- |
-| 11-09 11:13 | #15 | dispatch | 成功（完整构建） |
-| 11-10 15:43 | #16 | push | 成功（预检，392 包） |
-| 11-10 15:51 | #17 | dispatch | 成功（1:54:28，产物 SHA256 <code>7a575e8f…</code>） |
-| 11-10 19:28 | #19 | dispatch | 成功（验证新工作流） |
+- 完整构建：[运行 #38](https://github.com/w999w/n60pro-firmware/actions/runs/43009760323)，对应提交 6e792b1b。
+- #39 / #40 / #41 已逐项核对：绿色成功但 Compile、Collect、Publish 均 skipped，不是三次新固件构建。
+- [nightly Release](https://github.com/w999w/n60pro-firmware/releases/tag/nightly) 是预发布；2026-11-11 的镜像 47,071,508 字节，附 manifest、SHA256SUMS。
+- Actions 附件保留 14 天；先确认包含实际镜像，不能把诊断附件当固件。
+- nightly 为 prerelease，latest-release API 返回 404 不代表无 Release。
 
-## 接手后的执行顺序
+## 已知缺口（文档记录，尚未修改工作流）
 
-1. 读最新 main、运行列表与日志，优先检查最新预检。并发组 <code>cancel-in-progress=false</code>，旧预检会占位
-2. 检查 <code>make defconfig</code> 结果：显式 =y 包必须保留、选中包不得重复定义、无条件直接依赖必须被选中（虚拟依赖与合法多 provider 不能机械判为故障）
-3. 修复预检暴露的问题
-4. 预检通过后触发完整编译
-5. 成功后核对 FIT 镜像、目标型号、manifest、核心是否真实打包、体积与 SHA256
-6. 交付文件名、校验值与刷入条件；**未授权不要自动刷机**
+1. 指纹只包含仓库输入，不包含滚动 Smart 核心的实际版本/资产哈希。核心更新而仓库未改时可能跳过编译。当前 prepare/download 仍运行，不能写成所有下载都被跳过。
+2. 核心未固定哈希时脚本只记录 SHA256，不等同预先受信任的校验值，也不能承诺完全可复现。
+3. Release 发布 continue-on-error；发布失败可能仍写成功构建标记，下次跳过编译。Artifact 成功与 Release 成功分别核对。
+4. 已有 nightly tag 仅编辑说明、上传资产，没有显式移动标签；资产说明与 tag 指向提交应分别核对。
+5. SHA256SUMS 包含 output 中多个文件，但 Release 只上传镜像、manifest 和校验清单；完整目录校验应使用 Actions 附件。
+6. 当前设备的 rc.local / datadir init 与构建脚本并不完全相同，刷机后需要单独验证重启、无盘与缓存重建。
 
-## 兼容边界
+## 接手顺序
 
-官方 25.12 N60 Pro 使用 <code>sysupgrade.itb</code>、FIT/UBI 体系，设备 DTS 分区与旧 237 布局不同，旧版 <code>sysupgrade.bin</code> 不能套用。2GiB 声明只改 RAM，不负责 BL2 DDR 初始化。
+先读最新 main、锁定文件、Wiki 与真实运行步骤；再审查包依赖、预检日志。只有必要时触发完整构建，成功后核对镜像、manifest、校验值、引导兼容与实际启动。未经单独授权不刷机，也不以文档提交修复上述工程缺口。
 
-必须核对现有引导、分区与恢复方式；**构建成功不等于可以直接刷**。用户无 TTL 救砖线，不要假定刷过 U-Boot 就一定兼容。
-
-刷写步骤见 [Flash-and-First-Boot](Flash-and-First-Boot)。
+历史错误见 [Troubleshooting](Troubleshooting)，刷写见 [Flash-and-First-Boot](Flash-and-First-Boot)。

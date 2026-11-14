@@ -1,66 +1,56 @@
 # 运维手册
 
-> 定时任务、日志、备份与常见操作。排障细节见 [Troubleshooting](Troubleshooting)。
+> 设备侧维护。构建见 [Build-and-Release](Build-and-Release)，排障见 [Troubleshooting](Troubleshooting)。
 
-## 定时任务（cron，共 4 条）
+## 定时任务
 
-| 时间（CST） | 任务 | 作用 |
-| --- | --- | --- |
-| **周三 02:00** | <code>/etc/init.d/openclash restart</code> | 唯一计划内的服务重启；同时让积攒的订阅分流规则生效 |
-| **1 日 02:30** | <code>/sbin/reboot</code> | 整机重启 |
-| 每天 03:00 | <code>openclash_version.lua</code> | 检查插件与内核是否有新版 |
-| **每天 04:00** | <code>n60-log-archive.sh</code> | 日志归档 |
-
-已删除的项：geodata 更新 5 条（ipdb/geosite/geoip/geoasn/chnroute，配置里没有 GEOIP/GEOSITE 规则，且更新会触发重启）、nginx-util 校验（未装 nginx）、AdGuard 过滤列表更新（已卸载 AdGuard）。
-
-> 注意：OpenClash 的"订阅每小时更新"**不在 cron 里**，由 watchdog 驱动（见 [OpenClash](OpenClash)）。
-
-## 日志归档
-
-前提认知：<code>logread</code> 读的是 <code>/tmp/log</code>（tmpfs），日志**本来就不占闪存**；真正的问题是 128 KB 环形缓冲极易被覆盖。
-
-| 项 | 配置 |
+| 北京时间 | 当前设备任务 |
 | --- | --- |
-| 内存缓冲 | <code>log_size</code> 已从 128 KB 提到 **1024 KB** |
-| 脚本 | <code>/usr/bin/n60-log-archive.sh</code>，每日 04:00 |
-| 输出 | <code>/mnt/sda1/logs/syslog-YYYY-MM-DD.log</code>，含 syslog ＋ dmesg ＋ 固件信息 |
-| 轮转 | 超过 1 天 gzip；超过 **365 天**删除；外置盘未挂载则直接退出 |
-| 记录 | 每次执行追加一行到 <code>/mnt/sda1/logs/archive.log</code> |
+| 每周三 02:00 | 重启 OpenClash |
+| 每月 1 日 02:30 | 重启路由器 |
+| 每天 03:00 | OpenClash 插件 / 核心版本检查，不自动升级 |
+| 每天 04:00 | n60-log-archive.sh 日志归档 |
 
-**两个已修的坑**（busybox 环境）：
+节点 provider 每小时、规则 provider 每日的更新由 Mihomo 自身处理，不必出现在 cron。它们按间隔运行，不保证恰好在 02:00–06:00 更新。固件 Actions 每天 01:00 是另一套云端任务。
 
-1. <code>gzip</code> 会把文件 mtime 重置为当前时间，导致超期归档永远删不掉 → 压缩后按文件名里的日期用 <code>touch -t</code> 还原
-2. busybox 的 <code>find</code> 不支持 <code>-delete</code> → 改用 <code>-exec rm -f {} \;</code>
+## 更新边界
 
-## 备份与回滚点
+- 订阅节点每小时热刷新；不用重新生成整个私人配置。
+- 规则集每日热刷新；当前不依赖的 GEO 数据库自动更新关闭。
+- 普通 Meta 运行时不需要因遗留 LightGBM 开关就更新 Smart 模型，调整前核对真实核心。
+- 不自动刷系统、不自动替换代理插件或核心。
+- 不用全量包升级替代系统升级，不混用不匹配内核的软件源。
+
+## 日志与存储
+
+日志归档脚本每日写到 /mnt/sda1/logs，报告记录超过 1 天压缩、365 天清理；盘未挂载时退出。内存日志环形缓存可能覆盖，需观察归档是否实际产生。
 
 | 位置 | 内容 |
 | --- | --- |
-| <code>/mnt/sda1/router-backups/config-snapshots-20261110/</code> | 本次调优的配置备份（firewall / sysctl / wireless / dhcp / openclash 配置源 / crontab） |
-| <code>/mnt/sda1/router-backups/restore-kit-20261110/</code> | 刷机用恢复包（37 MB，含 OpenClash 全量数据） |
-| <code>/mnt/sda1/router-backups/N60Pro-20261108-151125/</code> | 11-08 整机备份（含 mtd0/mtd1 引导分区、overlay） |
-| <code>/tmp/geo-backup/</code> | 已停用的 GeoIP/GeoSite/ASN 数据文件（tmpfs，重启即失） |
+| /mnt/sda1/bandix | 设备流量历史 |
+| /mnt/sda1/logs | 日志归档 |
+| /mnt/sda1/router-backups | 私有备份与回滚点 |
+| /tmp/openclash | 规则与节点缓存，重启清空 |
+| /tmp/rrd | collectd 统计，重启可能清空 |
 
-> <code>/tmp</code> 是内存盘，**重要备份一律放 <code>/mnt/sda1</code>**。
+2026-11-14 overlay 实测约 42.1MiB，总已用 26.4MiB，剩余 13.5MiB；这是快照，不是固定余量。不要再使用旧文档“仅占 8MB”作为当前结论。
 
-## 常用操作
+## 备份与回退
 
-| 目的 | 命令 |
+2026-11-14 AI / DeepSeek 修改前的源配置和自定义规则备份位于设备 /mnt/sda1/router-backups/review-20261114。备份含私人订阅，不上传公开仓库。更早 before-* 与整机备份按实际目录核对，不删除用户原件。
+
+恢复前先确认目标备份时间和变更内容；不能用整份旧配置覆盖用户后来新增的设置。先校验，再重载服务，最后测试 DNS、内网、代理。
+
+源配置：/etc/openclash/config/home.yaml；运行生成物：/etc/openclash/home.yaml。只改运行生成物会被重启或覆写重新生成。
+
+## 日常检查
+
+| 场景 | 检查 |
 | --- | --- |
-| 重启 OpenClash | <code>/etc/init.d/openclash restart</code> |
-| 只重载配置（会重启核心） | <code>/usr/share/openclash/openclash.sh</code> |
-| 查看代理状态 | <code>curl -H "Authorization: Bearer &lt;secret&gt;" http://127.0.0.1:9090/version</code> |
-| 热刷新某节点订阅 | <code>curl -X PUT -H "Authorization: Bearer &lt;secret&gt;" http://127.0.0.1:9090/providers/proxies/DMIT</code> |
-| 热刷新某规则集 | <code>curl -X PUT -H "Authorization: Bearer &lt;secret&gt;" http://127.0.0.1:9090/providers/rules/cn</code> |
-| 看系统日志 | <code>logread -e openclash | tail -40</code> |
-| 手动归档日志 | <code>/usr/bin/n60-log-archive.sh</code> |
-| 查归档记录 | <code>cat /mnt/sda1/logs/archive.log</code> |
+| 日常 | 硬盘挂载、日志归档、overlay 余量 |
+| 修改代理 | 核心 -t 校验、运行态规则、DNS、实际网页 |
+| 订阅变化 | provider 更新是否成功、分组地区过滤与可用节点 |
+| 游戏异常 | 真实连接命中规则、丢包/抖动、上级负载；不要先改全部参数 |
+| 刷机后 | 地址、HTTPS、核心默认关闭、存储目录重建与私有配置恢复 |
 
-## 日常检查清单
-
-| 周期 | 检查 |
-| --- | --- |
-| 每天 | <code>/mnt/sda1/logs/archive.log</code> 是否有新记录 |
-| 每周 | OpenClash 端口（7890/7893/9090/7874）是否在听；代理是否 204 |
-| 每月 | overlay 占用（42 MB 容量，当前约 8 MB）；日志目录体积 |
-| 每年 | 归档体积（365 天后自动清理） |
+API 使用控制器认证；不要把认证信息写入截图、公开命令或 Wiki。

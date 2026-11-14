@@ -1,64 +1,56 @@
 # 需求与范围
 
-> 本页记录"要做什么、不要做什么"。构建与发布流程见 [Build-and-Release](Build-and-Release)，刷机见 [Flash-and-First-Boot](Flash-and-First-Boot)。
+> 当前需求基线：2026-11-14。构建见 [Build-and-Release](Build-and-Release)，设备代理见 [OpenClash](OpenClash)。
 
 ## 目标与硬件
 
-为磊科 **Netcore N60 Pro 原厂 2GB RAM ＋ 128MB NAND** 编译通用固件。外接约 500GB 硬盘不等于板载闪存。
-
 | 项目 | 值 |
 | --- | --- |
-| 平台 / 架构 | MediaTek Filogic / ARM64 |
-| 系统版本 | ImmortalWrt 25.12.2（官方稳定标签） |
-| 内核 | 6.12.103（与系统版本配套） |
-| 源码提交 | <code>4fc16f2985a358bd43bb522e43f05395fcbd6ed5</code> |
-| 管理地址 | <code>192.168.6.1</code>，LAN <code>192.168.6.0/24</code> |
-| WAN | DHCP，接上级中兴路由器，由中兴拨号，不配置 PPPoE |
+| 机型 | Netcore N60 Pro，2GB RAM＋128MB NAND |
+| 平台 | MediaTek Filogic / ARM64，官方 mt76 无线方案 |
+| 系统 / 内核 | ImmortalWrt 25.12.2 / Linux 6.12.103 |
+| 管理地址 | https://192.168.6.1，自签证书；证书生成失败时不强制跳转 |
+| 镜像 | squashfs-sysupgrade.itb，FIT/UBI |
+| WAN | DHCP，上级中兴拨号；不配置 N60 Pro PPPoE |
 | 时区 | Asia/Shanghai |
-| 无线方案 | 官方 mt76 驱动及设备配套无线固件 |
-| 镜像格式 | 官方 FIT / UBI：<code>sysupgrade.itb</code> |
 
-拓扑：光猫 → 中兴拨号 → N60 Pro → 电脑、手机、NAS。
+拓扑：入户光纤 → 光猫 → 中兴路由器 → N60 Pro → 电脑、手机、NAS。外接约 500GB 硬盘不等于板载闪存。
 
 ## 功能清单
 
-| 类别 | 要求 |
+| 类别 | 当前构建保留 |
 | --- | --- |
-| 基础 | 中文 LuCI、Argon、iStore |
-| 代理 | OpenClash＋Mihomo 核心；不重复安装多套代理 |
-| DNS | AdGuard Home＋核心、MosDNS（注：AdGuardHome 已于 2026-11-10 移除） |
-| 驱动 | 必要网口、交换机、Wi-Fi、USB、按键、LED 驱动 |
-| 硬盘 | USB3、UAS、自动挂载、常见文件系统、SMB 局域网共享 |
-| 监控 | CPU、内存、负载、温度、磁盘、网络接口、设备流量与带宽（Bandix） |
-| 性能 | 兼容的官方驱动及流量卸载支持；不承诺突破宽带速度 |
-| 维护 | TaskPlan、必要诊断工具 |
+| 管理 | 中文 LuCI、Argon、iStore、uhttpd HTTPS |
+| 代理 / DNS | OpenClash、ARM64 Mihomo Smart 构建核心、dnsmasq-full |
+| 驱动 | 网口、交换机、Wi-Fi、USB3、UAS、按键与 LED 配套驱动 |
+| 存储 | block-mount、automount、ext4/exFAT/VFAT/NTFS3/Btrfs、hd-idle |
+| 监控 | Bandix、LuCI Statistics、collectd CPU/内存/接口/负载/磁盘模块 |
+| 性能 | 官方驱动及 nft 流量卸载组件，不承诺额外增加运营商带宽 |
+| 维护 | TaskPlan、nano、htop、tcpdump、curl、必要归档工具 |
 
-## 明确不做
+## 明确不集成
 
-DDNS、Lucky、远程接入/VPN、异地组网、内网穿透、上网时间控制、设备限速与带宽整形、下载器（Aria2/qBittorrent/yt-dlp 等）、Docker、媒体服务器、Watchcat（2026-11-10 卸载）。
+AdGuard Home、MosDNS、SMB/ksmbd、Watchcat、DDNS、远程接入/VPN/异地组网/内网穿透、设备限速与上网时间控制、下载器、Docker、媒体服务器。不因源码锁定文件仍有某插件条目，就认为它已选入镜像；以配置与产物 manifest 为准。
 
-基础 SSH 本地管理不等于 VPN 远程接入。
+## 镜像默认与设备现状
 
-## 默认启停
-
-| 状态 | 服务 |
-| --- | --- |
-| 默认启用 | 基础联网、路由器后台、iStore、Bandix 流量监控、collectd 系统统计 |
-| 默认停用 | OpenClash、MosDNS、SMB/ksmbd、硬盘休眠、TaskPlan（OpenClash 现由设备侧手动启用） |
-
-## 订阅结构（设备侧现状）
-
-| 订阅 | 内容 | 节点数 |
+| 项目 | 镜像首启设计 | 当前设备 |
 | --- | --- | --- |
-| <code>Combined</code> | 自建云服务器整合（"垃圾节点"） | 2（台湾家宽） |
-| <code>DMIT</code> | 付费好订阅 | 8（香港专线 1、LAX 3、AI家宽 3、ATT家宽 1） |
+| OpenClash | 安装核心，enable=0，core_type=Smart | enable=1，普通 Meta alpha-gbc76c13，redir-host |
+| Bandix / collectd | 开机启用 | 运行中 |
+| hd-idle | 开机启用，sda 空闲 10 分钟 | 已启用；周期写入会唤醒硬盘 |
+| TaskPlan | 安装但默认停用 | 已安装，运行状态需单独核对 |
+| 私人订阅 / NAS租约 / 设备命名 | 不写入 | 仅设备私有配置 |
 
-- 高峰时段（18:00–24:00）关闭美日韩的策略**只作用于坏订阅**，好订阅不受影响，故 AI 链晚间不会失效
-- 分流意图：AI/家宽优先 → 美国普通节点兜底；国内直连；国外走代理
-- 详细实现见 [OpenClash](OpenClash)
+## 设备侧分流意图
+
+- 日常国外流量共同使用 Combined 与 DMIT；节点数量和地区随订阅变化。
+- AI：DMIT 美区名称含 AI **或** 家宽 → DMIT 其他美区 → Combined 美区；全不可用时 REJECT。
+- 国内、游戏（国内及国际）、Apple、DeepSeek 直连；linux.do 走 Daily-Auto。
+- 保留当前改善 LOL 延迟卡顿的设置，不因历史测速差异盲目切换核心。
+- 节点每小时更新，在线规则每日更新；不使用的 GEO 数据库不重复更新。
+- 详见 [OpenClash](OpenClash)。
 
 ## 参考与取舍
 
-参考 <https://www.right.com.cn/forum/forum.php?mod=viewthread&tid=8464850&highlight=n60pro>。作者为收费私人定制、无源码；表格分 512MB＋128MB、2GB＋128MB、2GB＋512MB 三档，按中间列取舍。
-
-使用 Bandix ＋ LuCI Statistics 覆盖监控，未集成旧 wrtbwmon。第三方 TurboACC 常需替换防火墙/内核补丁，未引入，保留官方 nft 流量卸载组件。
+功能取舍参考 [N60 Pro 定制帖](https://www.right.com.cn/forum/forum.php?mod=viewthread&tid=8464850&highlight=n60pro)，实际交付以本仓库包配置和 manifest 为准，不等同于帖子整套功能。监控采用 Bandix 与 Statistics；未引入需要额外内核或防火墙改造的 TurboACC 方案。

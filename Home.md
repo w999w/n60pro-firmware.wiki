@@ -1,50 +1,46 @@
 # N60 Pro 固件 · 交接索引
 
-**磊科 Netcore N60 Pro（2GB RAM）定制固件**。基于 ImmortalWrt 25.12.2 / Linux 6.12.103，GitHub Actions 每天 01:00 自动构建。
+**磊科 Netcore N60 Pro（2GB RAM＋128MB NAND）定制固件**，基于 **ImmortalWrt 25.12.2 / Linux 6.12.103**。
 
-**更新日期：2026-11-14（北京时间）**。本页是索引，具体内容按专题分页。
-
----
+**更新日期：2026-11-14（北京时间）**。本页为索引；构建默认与设备现状分别记录，历史日志不代表当前配置。
 
 ## 快速状态
 
-| 项 | 值 |
-| --- | --- |
-| 固件 | ImmortalWrt 25.12.2 <code>r38135-0c4cd0f9920a</code>，内核 6.12.103 |
-| 管理地址 | <code>192.168.6.1</code>（LAN <code>192.168.6.0/24</code>） |
-| 无线 | 2.4G <code>WIFI-2.4G</code> / 5G <code>WIFI-5G</code>，sae-mixed；5G 为 160MHz |
-| 代理 | OpenClash 0.48.002 ＋ Meta alpha-gbc76c13，redir-host 规则模式，开机自启 |
-| NAS | 飞牛 fnOS，<code>192.168.6.100</code>，内网域名 <code>nas.q88p.cc</code> |
-| 存储 | 外置 457GB 机械盘，fstab 按 UUID 挂载到 <code>/mnt/sda1</code> |
-| 日志 | 每天 04:00 归档到 <code>/mnt/sda1/logs/</code>，保留 365 天 |
-
----
+| 项 | 镜像 / 仓库 | 当前设备 |
+| --- | --- | --- |
+| 系统 / 内核 | 25.12.2 / 6.12.103 | 同版本系列，实机 r38135-0c4cd0f9920a |
+| 管理入口 | https://192.168.6.1；证书失败时保留 HTTP | HTTPS 可访问 |
+| WAN | 接上级路由器使用 DHCP | 中兴拨号，N60 Pro DHCP |
+| 代理 | OpenClash＋滚动 Smart 构建核心，默认关闭 | 普通 Meta alpha-gbc76c13、redir-host，运行中 |
+| 监控 | Bandix、collectd 默认启用 | 运行中 |
+| 存储 | 支持 USB/UAS 与多文件系统 | 约 457GiB ext4，/mnt/sda1 |
+| NAS | 不预置私人租约 | 192.168.6.100，nas.q88p.cc |
+| 自动构建 | 每天 01:00 触发；指纹命中会跳过编译 | 云构建不自动刷入设备 |
 
 ## 专题页
 
 | 页面 | 内容 |
 | --- | --- |
-| **[Requirements](Requirements)** | 需求与范围：目标硬件、功能清单、明确不做的、两条订阅的结构与分流意图 |
-| **[Build-and-Release](Build-and-Release)** | 构建与发布：关键文件、触发规则、指纹跳过机制、Actions 快照、接手顺序、兼容边界 |
-| **[Flash-and-First-Boot](Flash-and-First-Boot)** | 刷机与首启：FIT/UBI 前提、刷写命令、首启默认值、刷机后验证清单、软链拓扑 |
-| **[OpenClash](OpenClash)** | 代理配置：版本与模式、代理组、AI 链路、规则与 DNS、更新机制、优化记录、常见现象 |
-| **[Network-and-Wireless](Network-and-Wireless)** | 网络与无线：接口地址、IPv6 relay、无线设置与 160MHz/DFS、挂载、转发性能参数 |
-| **[Operations](Operations)** | 运维手册：4 条定时任务、日志归档、备份与回滚点、常用命令、日常检查清单 |
-| **[Troubleshooting](Troubleshooting)** | 故障与排查：排障决策树、构建故障记录、工程卫生、已知无害日志、健康基线 |
-| **[Changelog](Changelog)** | 变更记录：按日期倒序的完整时间线 |
+| **[Requirements](Requirements)** | 硬件、保留/移除功能、默认启停、分流意图 |
+| **[Build-and-Release](Build-and-Release)** | 源码、缓存、指纹、下载、验证边界与已知缺口 |
+| **[Flash-and-First-Boot](Flash-and-First-Boot)** | FIT/UBI 兼容、首启默认、目录重建与验证 |
+| **[OpenClash](OpenClash)** | 普通 Meta 现状、三级 AI 兜底、DeepSeek、DNS、自动更新 |
+| **[Network-and-Wireless](Network-and-Wireless)** | 中兴上级、IPv6、无线、硬盘与游戏 |
+| **[Operations](Operations)** | 计划任务、日志、私有备份和回退 |
+| **[Troubleshooting](Troubleshooting)** | 排障、历史编译错误、证据与风险 |
+| **[Changelog](Changelog)** | 按日期倒序的变更记录 |
 
----
+## 最近确认
 
-## 三条容易误判的"正常现象"
-
-1. **重启后 5G 晚约 60 秒出现** —— 160MHz 覆盖了 DFS 信道 52–64，hostapd 需先做雷达检测（CAC）。2.4G 正常可用。
-2. **5G 偶尔消失 30–60 秒** —— 检测到雷达后按法规静默让出信道，会自动恢复。
-3. **日志里的 <code>mtk_soc_eth IRQ</code> / <code>collectd rrd</code> / <code>block fstab</code> 报错** —— 上游噪音，逐条说明见 [Troubleshooting](Troubleshooting)。
-
----
+- 用户确认当前配置减少 LOL 延迟与卡顿，保留游戏直连与现有核心模式。
+- AI 恢复 DMIT 美区 AI/家宽 → DMIT 其他美区 → Combined 美区三级兜底。
+- DeepSeek 使用在线规则集直连，相关域名使用国内直连 DNS。
+- 当前规则独立更新，不使用的 GEO 数据库自动更新保持关闭。
+- 核心在闪存真实目录，providers/rules 在内存盘；不再把整个 OpenClash 目录链接到硬盘。
+- Wiki 实际存在，GitHub API 的某次 404 不能证明 Wiki 不存在。
 
 ## 边界
 
-公开仓库与 Wiki **不放**账号密码、机场订阅、控制器密钥、MAC、UUID、私人配置或备份。私人订阅与 NAS 设置另行私下迁移。
+公开仓库与 Wiki 不放密码、订阅完整链接、控制器密钥、设备 MAC、硬盘 UUID、私人配置或备份。旧文档曾包含 MAC/UUID，本次从当前正文移除；普通提交不擦除 Git 历史。私人备份仍只在用户设备保存。
 
-本 Wiki 为个人定制构建工程的交接文档，不是 ImmortalWrt 官方发布说明。
+本项目为个人定制构建工程，不是 ImmortalWrt 官方发布镜像。文档整理不等于修改固件、触发编译或刷机。

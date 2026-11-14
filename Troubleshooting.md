@@ -10,10 +10,10 @@
 | 代理端口 407 | 认证 | 客户端未带用户名/密码 |
 | 5G 找不到 | 时间 | 160MHz 的 CAC 雷达检测，约 60 秒 |
 | 5G 消失一会儿又回来 | 雷达 | 检测到雷达后法规静默 60 秒 |
-| 重启后 OpenClash 起不来 | 挂载 | <code>/etc/openclash</code> 软链的目标盘未挂载 |
+| 重启后 OpenClash 起不来 | 核心与目录 | 核对真实核心、内存盘缓存重建和启动钩子；不再依赖整个目录挂硬盘 |
 | 节点数变少 | 过滤 | <code>exclude-filter</code> 剔除"到期/流量/剩余"条目 |
 | <code>unsupported type: smart</code> | 内核 | 被换成标准 mihomo，需 Smart 构建 |
-| 刷机后配置全丢 | 软链 | <code>/etc/openclash</code> 指向未挂载的盘 |
+| 刷机后配置全丢 | 恢复范围 | 干净刷机不会保留私人配置；从私有备份按需恢复 |
 
 ## 构建故障记录
 
@@ -37,9 +37,9 @@
 | 11-10 16:05 | 新增 <code>.gitattributes</code>（<code>text eol=lf</code>） | 防止 Windows 编辑再次引入 CRLF |
 | 11-10 | 文档/行尾类提交带 <code>[skip ci]</code> | 避免触发无谓的预检运行 |
 
-## 已确认无害的启动日志
+## 历史曾观察到的启动日志
 
-以下输出在实机逐条核对过，属上游或时序噪音，**不要当故障反复排查**：
+以下是历史环境的判断，不能无条件套用当前故障。持续出现、伴随掉线或 I/O 错误时应重新排查。
 
 | 日志 | 结论 |
 | --- | --- |
@@ -63,5 +63,14 @@
 | 磁盘 | <code>EXT4-fs (sda1): recovery complete</code>，无 I/O 超时 |
 | panic / oops / BUG / Call Trace | 0 |
 | 温度 | 46–49 °C |
-| overlay | 约 8 MB / 42 MB（20%） |
+| overlay | 历史约 8MB；2026-11-14 已用 26.4MiB / 42.1MiB |
 | load | 0.03–0.30 |
+
+## 2026-11-14 复核
+
+- 普通 Meta + url-test 是当前设备状态，用户确认 LOL 体验改善；Smart 回退的原因未知，不能只凭下载失败日志认定自动切换。
+- Wiki 存在，某个 REST API 返回 404 不能证明 Wiki 不存在。nightly 是预发布，latest-release API 同理。
+- #39–#41 成功但 Compile/Collect 跳过；判断产物要读步骤，不只看绿色标识。
+- AI 第三级 Combined 美区兜底已恢复，DeepSeek 在线规则与直连 DNS 已生效。OpenAI 401 探测不保证其他 AI 平台解锁。
+- 不把不同时段网页测速当作核心模式的因果证据，不固定 DeepSeek 共享或变化的服务器 IP。
+- 构建工程已知缺口见 Build-and-Release；本轮文档整理未修工作流。
