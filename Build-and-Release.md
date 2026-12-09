@@ -6,7 +6,7 @@
 
 | 文件 | 作用 |
 | --- | --- |
-| source-lock.json | 固件/插件提交；Smart 核心使用滚动 release 与文件名模式 |
+| source-lock.json | 固件/插件提交；OpenClash 锁定 v0.48.002（e553e82） |
 | feeds-lock.json | 配套 feeds 提交 |
 | config/extra.config | 包选择、CCache、驱动与工具 |
 | scripts/prepare.py | 源码、2GiB DTS、核心下载、首启助手、依赖预检 |
@@ -42,17 +42,21 @@ cron 0 17 * * * 为 UTC，对应北京时间次日 01:00；运行可能延迟。
 - Actions 附件保留 14 天；先确认包含实际镜像，不能把诊断附件当固件。
 - nightly 为 prerelease，latest-release API 返回 404 不代表无 Release。
 
-## 已知缺口（文档记录，尚未修改工作流）
+## 镜像内置组件
 
-1. 指纹只包含仓库输入，不包含滚动 Smart 核心的实际版本/资产哈希。核心更新而仓库未改时可能跳过编译。当前 prepare/download 仍运行，不能写成所有下载都被跳过。
-2. 核心未固定哈希时脚本只记录 SHA256，不等同预先受信任的校验值，也不能承诺完全可复现。
-3. Release 发布 continue-on-error；发布失败可能仍写成功构建标记，下次跳过编译。Artifact 成功与 Release 成功分别核对。
-4. 已有 nightly tag 仅编辑说明、上传资产，没有显式移动标签；资产说明与 tag 指向提交应分别核对。
-5. SHA256SUMS 包含 output 中多个文件，但 Release 只上传镜像、manifest 和校验清单；完整目录校验应使用 Actions 附件。
-6. 当前设备的 rc.local / datadir init 与构建脚本并不完全相同，刷机后需要单独验证重启、无盘与缓存重建。
+以下四项在构建期下载并放入 `files/`，随 squashfs 一起打进镜像，运行期不占 overlay：
 
-## 接手顺序
+| 组件 | 来源 | 落点 |
+| --- | --- | --- |
+| OpenClash 0.48.002 | `source-lock.json` 锁定的 vernesong/OpenClash | `package/custom/openclash-src`，并屏蔽 feeds 同名包 |
+| Mihomo 内核 | `OpenClash/core/master/meta/clash-linux-arm64.tar.gz` | `files/etc/openclash/core/clash_meta` |
+| Metacubexd v1.278.1 | GitHub release `compressed-dist.tgz` | `files/usr/share/openclash/ui/metacubexd` |
+| Zashboard v3.30.0 | GitHub release `dist-cdn-fonts.zip` | `files/usr/share/openclash/ui/zashboard` |
 
-先读最新 main、锁定文件、Wiki 与真实运行步骤；再审查包依赖、预检日志。只有必要时触发完整构建，成功后核对镜像、manifest、校验值、引导兼容与实际启动。未经单独授权不刷机，也不以文档提交修复上述工程缺口。
+`files/` 层在镜像组装时优先级高于包安装内容，因此会覆盖插件自带的旧面板。解压时拒绝绝对路径与 `..`，并断言两个 `index.html` 存在，缺一即构建失败。
 
-历史错误见 [Troubleshooting](Troubleshooting)，刷写见 [Flash-and-First-Boot](Flash-and-First-Boot)。
+## 已知缺口
+
+1. 内核走 OpenClash 官方 `core/master/meta` 滚动路径，没有固定资产哈希。构建前会解析 `core_version` 并入指纹，因此**内核变化会触发重新编译**，但"同一指纹完全复现同一二进制"仍不成立。
+2. 指纹只覆盖仓库输入与内核版本，不覆盖 Actions runner 环境差异；编译器版本漂移不在记录范围内。
+3. `nightly` 为 prerelease，latest-release API 返回 404 不代表没有 Release。
