@@ -2,6 +2,18 @@
 
 > 按时间倒序。详细方案见各专题页：[Requirements](Requirements)、[Build-and-Release](Build-and-Release)、[Flash-and-First-Boot](Flash-and-First-Boot)、[OpenClash](OpenClash)、[Network-and-Wireless](Network-and-Wireless)、[Operations](Operations)、[Troubleshooting](Troubleshooting)。
 
+## 2026-12-09
+
+| 范围 | 变更与验证 |
+| --- | --- |
+| overlay | 定位"重启后配置丢失"根因：运行期装插件（约 20 MiB）＋更新内核（约 13 MiB）＋下载面板（约 5 MiB）把 56.7 MiB 的 overlay 写满，UBIFS 写入失败。两次刷机后确认 |
+| 固件 | OpenClash **0.48.002**、官方 meta 内核（13.4 MiB，替代上游 55 MiB release）、Metacubexd v1.278.1、Zashboard v3.30.0 全部编入 squashfs |
+| 构建 | 屏蔽 feeds 自带的 luci-app-openclash（0.47.156 会覆盖锁定的新版）；指纹步骤解析 `core_version` 并入哈希，修复"指纹命中但内核已变" |
+| 分组 | `Daily-Auto` 改为 fallback → `Daily-Good`（排除 🔴 低质量共享节点）→ `Daily-Any`（全量兜底）；tolerance 30 |
+| 监控 | Bandix 数据目录改为优先 `/mnt/sda1/bandix`，无盘回退 `/tmp` |
+| 计划任务 | **不再加入定时重启**，避免重启时写入未落盘 |
+| 刷机 | 建议不保留配置，让 rootfs_data 重建并清除历史坏页 |
+
 ## 2026-11-14
 
 | 范围 | 变更与验证 |
