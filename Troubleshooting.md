@@ -14,11 +14,15 @@
 | 节点数变少 | 过滤 | <code>exclude-filter</code> 剔除"到期/流量/剩余"条目 |
 | <code>unsupported type: smart</code> | 内核 | 被换成标准 mihomo，需 Smart 构建 |
 | 刷机后配置全丢 | 恢复范围 | 干净刷机不会保留私人配置；从私有备份按需恢复 |
+| 重启后配置/插件全丢 | overlay 空间 | 写入期把可写分区写满，UBIFS 提交失败。`df -h /overlay` 看占用 |
+| OpenClash 面板打不开 | 核心是否在跑 | `enable` 被重置成 0 或核心启动失败，9090 不监听；先查 `uci get openclash.config.enable` 与 `pgrep -f /etc/openclash/clash` |
+| 开机后面板文件变旧 | 插件覆盖 | 在线升级插件会用自带面板覆盖镜像内置版本，重刷固件恢复 |
 
 ## 构建故障记录
 
 | 时间 | 运行 | 故障与原因 | 修复 |
 | --- | --- | --- | --- |
+| 12-09 | #48231189412 | 提交里直接覆盖了本地残留的 `prepare.py`，其中仍引用已删除的 `scripts/assets/openclash-tune.rb`，Preflight 报 `FileNotFoundError`（prepare.py 引用未入库文件） | 以干净版本为基线重建，只保留必要改动并校验无残留引用 |
 | 11-08 前 | #1 | AdGuard 归档成员带 <code>./</code> 前缀，精确路径匹配失败 | 匹配前规范化前缀，保留哈希校验 |
 | 11-08 前 | #3 | Argon 中文翻译与旧配置插件同名，封装依赖指向缺失插件 | 移除旧 feed 入口；预检查重复定义 |
 | 11-08 前 | #7 | tar 启用 XZ 支持但未选 xz-utils，Kconfig 丢弃 iStore | 显式选中 tar 与 xz-utils |
